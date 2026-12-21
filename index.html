@@ -913,16 +913,38 @@ function advanceShells(dt){
  return (a.ttl-=dt)>0
  })
 }
+function turretRange(i){
+ let bonus=1+run.rangeBoost+val('炮程')/100
+ let base=i===0?220:i===2?191:i===7?165+36*run.tech.got.has('w70')+27*run.tech.got.has('w701'):Infinity
+ return {bonus,radius:base*bonus}
+}
+function turretEdge(y,bonus){return 95+.9*(range(y)-95)*bonus}
+function previewGatling(){
+ if(mode!=='night'||travel||paused||run.intro||held||finish)return
+ let g=run.tech.guns.find(v=>v.i===0&&hypot(mx-v.x,my-v.y)<=13)
+ if(!g)return
+ let {radius,bonus}=turretRange(0)
+ for(let y=42;y<=338;y++){
+  let d=radius*radius-(g.y-y)**2
+  if(d<0)continue
+  let w=Math.sqrt(d),x=min(g.x+w,turretEdge(y,bonus)),l=max(0,g.x-w)
+  if(x<l)continue
+  box(l,y,x-l,1,'#ffda6811')
+  if(y%5<3){box(x,y,2,1,G);if(l)box(l,y,2,1,G)}
+ }
+ let x=clamp(g.x,65,574),y=g.y-29
+ txt('加特林机枪 · 射程 '+round(radius),x,y,10,G)
+}
 function cannonTick(dt,targets){
  let m=run.tech,guns=armedGuns(),aim=firePlan(guns),densities=new Map()
  m.burst-=dt
  for(let g of guns){
  g.kick=max(0,g.kick-dt);g.cd-=dt
  if(g.cd>0)continue
- let i=g.i,h=k=>m.got.has('w'+i+k),master=run.awards.gun===i,rangeK=1+run.rangeBoost+val('炮程')/100
- let limit=(i===2?191:i===7?165+36*h('0')+27*h('01'):Infinity)*rangeK
+ let i=g.i,h=k=>m.got.has('w'+i+k),master=run.awards.gun===i
+ let {radius:limit,bonus:rangeK}=turretRange(i)
  if(!targets.length){g.spin=0;continue}
- let list=targets.filter(q=>q.hp>0&&dist(g,q)<=limit&&q.x<=95+.9*(range(q.y)-95)*rangeK)
+ let list=targets.filter(q=>q.hp>0&&dist(g,q)<=limit&&q.x<=turretEdge(q.y,rangeK))
  if(!list.length){g.spin=h('01')&&i===0?max(0,g.spin-dt):0;continue}
  let priority=q=>{
  let cost=.5*q.x+dist(q,g)*.55+abs(q.y-g.y)*.18-(q.traced>timer?90:0)
@@ -1080,6 +1102,7 @@ function gearPanel(){
  }else{
  tile(106,34,428,292);txt('树干武器库',320,60,16,G)
  txt(m.ammo.map(i=>ammoNames[i]).join('  ×  ')||'普通弹药',320,84,11,'#ffe4aa')
+ if(m.guns.some(g=>g.i===0))txt('加特林机枪射程 '+round(turretRange(0).radius)+'  ·  射程加成 +'+round((turretRange(0).bonus-1)*100)+'%',320,273,10,G)
  gunNames.forEach((name,i)=>{
  let x=165+i%4*104,y=124+floor(i/4)*84,n=m.guns.filter(g=>g.i===i).length
  c.save();if(!n)c.globalAlpha=.35
@@ -1958,6 +1981,10 @@ if(id.startsWith('attr'))return RPG.attr<0
 if(id.startsWith('form')&&id!=='form')return RPG.form<0
 if(/^g[0-9]/.test(id)&&!RPG.giants)return false;if(/^s[0-9]/.test(id)&&!has('split'))return false;if(/^p[0-9]/.test(id)&&!RPG.priests)return false;if(/^f[0-9]/.test(id)&&!has('flight'))return false;if(/^m[0-9]/.test(id)&&!has('factory'))return false;if(id==='giant')return run.trees>0
 return true}
+function levelRecruitCount(id){
+ let base=/^up(?:[1-9]|10)$/.test(id)?2:/^arch(?:[1-9]|10)$/.test(id)?1:0
+ return base?base+Number(!!run.awards['0_10']):0
+}
 function activate(id){
 RPG.got[id]=1;let r=run
 if(id==='army')r.trees+=2+val('种苗')
@@ -1966,7 +1993,12 @@ if(id==='g13')RPG.giants+=r.awards['0_10']?2:1
 if(id==='bow')r.bows+=r.awards['0_10']?2:1
 if(id==='priest')RPG.priests+=r.awards['0_10']?2:1
 if(id==='factory')r.links['01']=true
-for(let key of ['up','arch','big'])if(id.startsWith(key))RPG[key]++
+let level=/^(up|arch|big)(?:[1-9]|10)$/.exec(id)
+if(level){
+ RPG[level[1]]++
+ let n=levelRecruitCount(id)
+ if(n){r.levelRecruits=(r.levelRecruits||0)+n;r[level[1]==='up'?'trees':'bows']+=n}
+}
 if(id.startsWith('equip'))RPG.weapons.push(+id.at(-1))
 if(id.startsWith('attr'))RPG.attr=+id.at(-1)
 if(/^form\d/.test(id))RPG.form=+id.at(-1)
@@ -2233,7 +2265,10 @@ let o=tip||selected
 if(o){
 let st=o.used?'已生长':o.wilt?'已枯萎':o.extraTree&&o.gold?'金色根系':o.rare?'稀有根系':o.link||o.bond?'流派联动':clan[growthOwner(o)]||'已生长'
 txt(st===title(o)?'主根  ·  '+st:st+'  ·  '+title(o),260,320,11,o.wilt?'#c59686':G)
-txt(o.desc||book[o.id]?.desc||(o.link?mix[o.link]:title(o)),260,339,10,W)
+let n=o.used?0:levelRecruitCount(o.id),melee=o.id?.startsWith('up')
+let recruits=n?(melee?(has('split')?'幼树人 +'+n*splitCount():'近战树人 +'+n):'远程树人 +'+n)+'  ·  ':''
+let desc=recruits+(o.desc||book[o.id]?.desc||(o.link?mix[o.link]:title(o)))
+txt(desc,260,339,min(10,485/desc.length),W)
 }else txt('拖动地图   ·   滚轮缩放   ·   点击根尖',320,330,11,W)
 let recent=atlas.filter(o=>(o.bond||o.rare)&&visible(o))
 if(recent.length){
@@ -2683,7 +2718,7 @@ else burstArt(x,y,r,k,f,type)
 c.globalAlpha=1}}
 
 
-const sites=[[158,146],[320,117],[482,146],[92,226],[548,226],[247,212],[393,212],[190,67],[450,67],[320,251],[55,110],[585,110]]
+const sites=[[158,146],[320,117],[482,146],[92,226],[548,226],[247,212],[393,212],[190,81],[450,81],[320,251],[55,110],[585,110]]
 const fruits=[
 ['赤焰果','全局攻击伤害',5,'#941f43','#fa4935','#ffac48'],
 ['风铃果','全局攻击速度',5,'#254794','#38adf3','#98faff'],
@@ -2700,7 +2735,7 @@ function capacity(){return min(sites.length,3+floor((run.lv-1)/2))}
 function inSeason(t){
  let stock=run.orchard?.reduce((n,f)=>n+(f&&(f.type===t||f.m===7&&f.other===t)?1:0),0)||0
  if(t===7)return run.guns>0&&run.guns+2*stock<16
- if(t===3)return has('army')&&run.trees+run.bows+RPG.priests+stock*2<12
+ if(t===3)return has('army')&&run.trees+run.bows+RPG.priests-(run.levelRecruits||0)+stock*2<12
  if(t===2)return run.count+stock*2<10
  if(t===5)return !(run.extraSun+stock*3>=8)
  return true
@@ -2709,10 +2744,10 @@ function lockStar(f){
  if(f.m===8)f.starCost=run.invest?.[f.type]||0
  return f
 }
-const fruitGroups=[[0,1,4],[5,6,8],[2,3,7]]
+const fruitGroups=[[0,1,4],[5,6,8,3,7],[2]]
 function rollType(exclude=[],hybrid=false){
  let buckets=fruitGroups.map(a=>a.filter(t=>inSeason(t)&&!exclude.includes(t)&&(!hybrid||![3,7].includes(t))))
- let weights=buckets.map((a,j)=>a.length?[68,24,8][j]:0),x=random()*weights.reduce((a,b)=>a+b,0)
+ let weights=buckets.map((a,j)=>a.length?[51,22,2][j]:0),x=random()*weights.reduce((a,b)=>a+b,0)
  for(let i=0;i<3;i++)if((x-=weights[i])<0)return pick(buckets[i])
  return pick(buckets.flat())
 }
@@ -2749,11 +2784,15 @@ function dawn(initial=false){
 function need(f){return max(1,(6-val('果耗'))*(f.m===2?2:1)-(f.m===3?3+val('早熟'):f.m===2?val('巨熟'):f.m===7?val('杂交'):0))}
 function price(f){return [2,4,6][f.q]-(f.g>=need(f)&&!run.daily?.coupon?val('节养'):0)}
 function rarity(t){return ['普通','稀有','超稀有'][fruitGroups.findIndex(a=>a.includes(t))]}
-function removeFruit(){
- let r=run,f=r.orchard[chosen];if(!f)return
+function removeFruit(i=chosen){
+ let r=run,f=r.orchard[i];if(!f)return
  if(!r.daily.removed){r.food+=val('回收');r.daily.removed=true}
  if(!r.daily.ripe&&f.g>=need(f)){r.sun+=val('拾光');r.daily.ripe=true}
- r.discard[chosen]=f.type;r.orchard[chosen]=null;chosen=-1;autoSave();note('已卸下  ·  明天长出其他品种')
+ r.discard[i]=f.type;r.orchard[i]=null
+ if(i===chosen)chosen=-1
+ shine(i,'#d5fa92');beep(1290,.055,'triangle',.052)
+ autoSave()
+ if(!autoNotice.ok)note('自动保存失败，请手动保存')
 }
 function bonus(f,t=f.type){
 let base=fruits[t][2],v=base*[1,1.5,2,3][f.q]*(f.m===1?2:f.m===2?3:f.m===8?1+f.age*(.25+val("星升")/100):1)
@@ -2853,20 +2892,42 @@ if(m===4)for(let z of [-1,1]){line(a,b+6,a+z*6,b,'#113d37',2);line(a,b+5,a+z*5,b
 if(m===8){line(a-5,b+2,a+5,b+2,G);line(a,b-4,a,b+7,G);dot(a,b+2,1,W)}
 if(m===9)for(let z of [-1,1]){oval(a+z*3,b+2,4,3,G);oval(a+z*3,b+2,2,1,col[2])}
 box(a-u*.55,b-v*.64,3,3,W);if(m===5)box(a-u,b-1,u*2,3,G)}
-for(let j=0;j<q;j++){let a=x+(j-(q-1)/2)*8,b=y-s-11;dot(a,b,2,D);dot(a,b,1,k);box(a-2,b,5,1,k);box(a,b-2,1,5,k)}
+for(let j=0;j<q;j++){let a=x+(j-(q-1)/2)*8,b=y-s-11;if(b<y-24){a=x-15-j*5;b=y-19+j*3}dot(a,b,2,D);dot(a,b,1,k);box(a-2,b,5,1,k);box(a,b-2,1,5,k)}
 if(q>1||ripe||m===5)for(let j=0;j<4;j++){let a=x+cos(T+j*1.57)*(s+7),b=y+sin(T+j*1.57)*(s+5);box(a-1,b,3,1,W);box(a,b-1,1,3,W)}
 if(ripe){dot(x,y+s+7,2,D);dot(x,y+s+7,1,G);box(x-3,y+s+7,7,1,G)}else bar(x-13,y+s+7,26,3,h,G)}
 const sqrtSafe=v=>Math.sqrt(max(0,v))
+function snips(x,y,hover){
+ // Enamel handles, silver cutting edges, brass pivot.
+ c.save();c.translate(round(x-2),round(y))
+ let open=hover?2+round(1.5*sin(T*13)):3
+ for(let d of [-1,1]){
+  line(-4,d*3,0,0,'#35222e',1);line(0,0,8,-d*open,'#35222e',1)
+  oval(-5,d*3,3,3,'#35222e')
+ }
+ for(let d of [-1,1]){
+  line(-4,d*3,0,0,'#ff8761');line(0,0,8,-d*open,d<0?'#acd0db':'#f9fcff')
+  oval(-5,d*3,2,2,hover?'#ffdc61':'#ff7855');dot(-5,d*3,1,'#562b30');box(-6,d*3-2,2,1,'#fff4cc')
+ }
+ dot(0,0,1,D);dot(0,0,0,G);c.restore()
+}
 function day(){
 let r=run;wind()
 for(let j=0;j<3;j++){let x=315+sin(T*.6+j*2)*206,y=109+cos(T*1.5+j*5)*46;oval(x,y,4,3,D);box(x-2,y-1,2,3,G);box(x+1,y-1,1,3,G);oval(x-1,y-3,2,1+abs(sin(17*T)),W)}
-r.orchard.forEach((f,i)=>{if(!f)return;let [x,y]=sites[i],h=hit(x-27,y-25,54,54,()=>chosen=i);gem(x+sin(T*1.6+i)*1.4,y,f,i);if(h&&i!==chosen)txt(rarity(f.type)+' · '+fruits[f.type][0],x,y-30,10,W)})
+r.orchard.forEach((f,i)=>{
+ if(!f)return
+ let [x,y]=sites[i],v=y-(f.type===1&&f.m===2?38:34)
+ let cut=hit(x-12,v-9,24,18,()=>removeFruit(i))
+ let h=hit(x-27,y-25,54,54,()=>chosen=i)
+ gem(x+sin(T*1.6+i)*1.4,y,f,i);snips(x,v,cut)
+ if(cut)txt('剪下'+fruits[f.type][0],x<505?x+67:x-67,v,10,G)
+ else if(h&&i!==chosen)txt(rarity(f.type)+' · '+fruits[f.type][0],clamp(x,53,587),y>243?y-51:y+35,10,W)
+})
 puffs=puffs.filter(p=>T-p.t<.55);for(let p of puffs){let t=T-p.t;dot(p.x+t*p.dx,p.y+t*p.dy,1,p.k)}
 tile(9,9,192,23);txt('第 '+r.night+' 天',37,21,10);icon(3,80,20,.66);txt('阳光 '+r.sun,108,21,10,G);icon(1,144,21,.7);txt('养分 '+floor(r.food+.00001),172,21,10,'#c6ff9f')
 tap(484,10,83,'收获记录 '+r.harvest.length,()=>listOpen=true)
 let f=r.orchard[chosen]
 if(f){
-tap(207,10,86,'卸下果实',removeFruit,'#ffbf94')
+
 tile(10,289,499,62)
 txt(rarity(f.type)+' / '+qualities[f.q]+' · '+variants[f.m]+fruits[f.type][0],90,304,10,edge[f.q]);txt(fruitReadout(f),90,323,f.type>=6?8:11,W);txt(f.m===7?fruitReadout(f,f.other):effect(f)||'成长进度 '+f.g+' / '+need(f),90,340,f.m===7&&f.other===6?8:9,G)
 let full=f.g>=need(f)
@@ -4117,7 +4178,7 @@ for(let s of shots)if(s.impact){
  if(s.hit){for(let i=0;i<4;i++)dot(s.x+cos(i*1.57)*l*7,s.y+sin(i*1.57)*l*7,0,s.arrow?'#b9ffff':G)}
  else{for(let i=-1;i<=1;i++)box(s.x+i*l*7,s.y-l*3,2,1,'#b8a583')}
 }else line(s.x,s.y,s.u,s.v,s.k)
-greenArt();slashArt();weatherFX();eggArt();renderAmmo();drawRail();wind(true)}
+greenArt();slashArt();weatherFX();eggArt();renderAmmo();drawRail();wind(true);previewGatling()}
 function hud(){battleLabel();
 let r=run;tile(10,8,178,28);txt('Lv.'+r.lv,32,22,11,G);bar(54,14,123,9,r.hp/r.max,'#c94e46');bar(54,26,123,4,r.xp/(9+r.lv),'#a0dd65');txt(Math.ceil(r.hp)+' / '+r.max,113,18,9)
 txt('第 '+r.night+' / 30 夜    '+(spawn+r.reinforced-en.length)+' / '+(total+r.reinforced),292,22,10)
