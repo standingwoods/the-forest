@@ -502,6 +502,10 @@ function slashArt(){
 }
 function railOrigin(){return {x:49+run.shown*1.18,y:188}}
 function aimRail(p){return Math.atan2((my<0?188:my)-p.y,max(1,(mx<0?640:mx)-p.x))}
+function railRate(){
+ const all=run.rate*run.gs*(run.tech.got.has('store')?1.10:1)
+ return 1+(all-1)*.5
+}
 function railTick(dt){
  let r=run,g=r.woodland
  if(r.awards['3_30']&&timer>=(g.flush||6)&&!finish){
@@ -511,9 +515,9 @@ function railTick(dt){
  }
  if(finish)r.beam=null
  if(!r.awards['1_30']||finish)return
- r.railCD-=dt
- if(r.railCD<=0){
- r.railCD+=8
+ r.railCD-=dt*railRate()
+ if(r.railCD<=0&&!r.beam){
+ r.railCD=8+max(-dt*railRate(),r.railCD)
  let p=railOrigin()
  r.beam={...p,a:aimRail(p),t:0}
  beep(78,.9,'sawtooth',.072);beep(490,.44,'triangle',.05)
@@ -1114,7 +1118,7 @@ function gearPanel(){
  }else{
  tile(106,34,428,292);txt('树干武器库',320,60,16,G)
  txt(m.ammo.map(i=>ammoNames[i]).join('  ×  ')||'普通弹药',320,84,11,'#ffe4aa')
- txt('炮台射程加成 +'+round((turretRange(0).bonus-1)*100)+'%'+(m.got.has('store')?'    弹药库射速 +10%':''),320,274,10,G)
+ txt('炮台射程加成 +'+round((turretRange(0).bonus-1)*100)+'%'+(m.got.has('store')?'    弹药库射速 +10%':'')+(run.awards['1_30']?'    电磁轨道炮 '+(8/railRate()).toFixed(2)+' 秒 / 发':''),320,274,10,G)
  gunNames.forEach((name,i)=>{
  let x=165+i%4*104,y=115+floor(i/4)*85,n=m.guns.filter(g=>g.i===i).length
  c.save();if(!n)c.globalAlpha=.35
@@ -1762,11 +1766,11 @@ function recruitStats(s,job){
  s.hp=max(1,round(s.hp*hp));s.speed*=pace
  return s
 }
-function entourage(e,count,v=0,job=null,behind=false){
+function entourage(e,count,v=0,job=null,behind=false,rightEdge=660){
  if(run.reinforced>run.plan.count*.36+22||e.add&&e.type<2)return []
  let a=[]
  for(let j=0;j<count;j++){
-  let x=behind?660+6*j:clamp(e.x+18+j*5,196,660)
+  let x=behind?660+6*j:clamp(e.x+18+j*5,196,rightEdge)
   let q=buildEnemy(v,x,clamp(e.y+(j-(count-1)/2)*26,72,315),false,true,job)
   if(!behind)stormFx('rise',x,q.y,13,fronts[run.faction][3],.48)
   a.push(q)
@@ -1799,8 +1803,13 @@ function inFire(e){return run.fires.some(a=>hypot(a.x-e.x,(a.y-e.y)*1.25)<a.r)}
 function tideWidth(){return 29+9*sin(timer*.76)+(run.chief?.rage?8:0)}
 function support(e,dt){
  let f=run.faction,j=e.job
+ if(e.juvenile){
+  e.x=min(634,e.x)
+  e.seedTime-=dt
+  if(e.seedTime<=0){e.juvenile=false;stormFx('rise',e.x,e.y,14,'#baff75')}
+  return
+ }
  if(e.type>=2||e.x>640)return
- if(e.juvenile){e.seedTime-=dt;if(e.seedTime<=0){e.juvenile=false;e.spd=e.originalSpeed;stormFx('rise',e.x,e.y,14,'#baff75')}return}
  if(f===0){
   if(e.water&&j===3&&!e.dash&&e.x<430){e.dash=true;e.rush=.7}
   if(j==null&&e.v===1&&tideWidth()>32)e.surge=.2
@@ -1822,7 +1831,7 @@ function support(e,dt){
 }
 function plantBud(e){
  if(en.filter(q=>q.juvenile).length>=9)return
- for(let q of entourage(e,1)){q.seedTime=2.6;q.originalSpeed=q.spd;q.spd=0;q.juvenile=true;q.hp=q.max=round(q.max*.62)}
+ for(let q of entourage(e,1,0,null,false,634)){q.seedTime=2.6;q.juvenile=true;q.hp=q.max=round(q.max*.62)}
 }
 function fallenTroop(e){
  let f=run.faction,j=e.job
@@ -3051,12 +3060,14 @@ function armyPanel(){
 if(RPG.gallery)return armory()
 buttons=[];box(0,0,640,360,'#0f2028cc');tile(43,22,554,316)
 txt('森林军团',320,46,15,G);tap(59,34,92,'装备图鉴',()=>RPG.gallery=true)
-let arr=[['近战树人',run.trees*splitCount(),RPG.up],['树人弓箭手',run.bows,RPG.arch],['巨型树人',RPG.giants,RPG.big],['树人祭司',RPG.priests,0]]
+if(run.rangeBoost>0)txt('近战射程 +'+round(run.rangeBoost*500)/10+'%',502,46,10,'#baffab')
+let arr=[[has('split')?'分裂幼树人':'近战树人',run.trees*splitCount(),RPG.up],['树人弓箭手',run.bows,RPG.arch],['巨型树人',RPG.giants,RPG.big],['树人祭司',RPG.priests,0]]
 arr.forEach(([name,n,lv],i)=>{let x=115+i*136
 let b=makeBuddy(i,0);b.x=x;b.y=129;drawBuddy(b,true)
-txt(name+' × '+n,x,149,11,n?G:'#819696');txt([RPG.weapons.map(i=>weapons[i]).join(' / ')||'徒手',has('factory')?'加特林机枪':RPG.attr<0?'木弓':arrows[RPG.attr]+'箭矢',forms[RPG.form]||'远古巨人','治疗法杖'][i]+(i===3?'':'  '+lv+'级'),x,169,10)})
+txt(name+' × '+n,x,149,11,n?G:'#819696');txt([RPG.weapons.map(i=>weapons[i]).join(' / ')||'徒手',has('factory')?'加特林机枪':RPG.attr<0?'木弓':arrows[RPG.attr]+'箭矢',forms[RPG.form]||'远古巨人','治疗法杖'][i]+(i===3?'':'  '+lv+'级'),x,166,10)
+if(n)txt('复活 '+respawnDelay(b)+' 秒',x,181,9,'#b7d3b0')})
 let ids=Object.keys(RPG.got),pg=RPG.pg||0
-ids.slice(pg*16,pg*16+16).forEach((id,i)=>txt(book[id].name,119+i%4*134,198+floor(i/4)*19,10,book[id].gold?G:W))
+ids.slice(pg*16,pg*16+16).forEach((id,i)=>txt(book[id].name,119+i%4*134,205+floor(i/4)*19,10,book[id].gold?G:W))
 tap(100,290,80,'上一页',()=>RPG.pg=max(0,pg-1));tap(454,290,80,'下一页',()=>RPG.pg=min(max(0,Math.ceil(ids.length/16)-1),pg+1));tap(265,290,110,'返回',()=>{roster=false;paused=false})}
 
 const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -3068,7 +3079,10 @@ if(events.length>280)return
 events.push({x:a.x,y:a.y,u:b?.x??a.x,v:b?.y??a.y,k,r,type,time,ttl:time})}
 function splash(a,r,d,k=G,fn=null,style='ring'){
 r*=run.area;effectAt(a,k,r,style)
-for(let e of en)if(e.hp>0&&(e.x-a.x)**2+((e.y-a.y)*1.2)**2<r*r){if(fn)fn(e);damage(e,d)}}
+for(let e of en)if(eligibleGreen(e)&&(e.x-a.x)**2+((e.y-a.y)*1.2)**2<r*r){
+ if(fn){fn(e);e.x=min(e.x,e.juvenile?634:639)}
+ damage(e,d)
+}}
 function makeBuddy(role,i){
 let g=role===2,w=role===0?(RPG.weapons[i%RPG.weapons.length]??-1):-1,small=role===0&&has('split'),lv=[RPG.up,RPG.arch,RPG.big,0,0][role]
 let hp=round((g&&run.awards.pet==='giant'?2:1)*([60,35,600,42,16][role]+val('树人生命')+(g?val('巨木血'):0))*(1+run.fruitLife/100+.08*has('legacy')+.15*lv+RPG.bonus[role][2]+(small?RPG.bonus[4][2]:0))*(g?1+RPG.boost+.3*has('form'):1)*(g&&RPG.form===0?2:1)*(g&&has('steelArmor')?1.2:1)*(small?.45+val('幼生')/100+.2*has('s2'):1)*(w===2?2:w===4?.8:1)*(has('common4')?1.3:1))
@@ -3090,12 +3104,18 @@ let def=(b.role===2&&has('steelPlate')?.1:0)+run.armor+extraStat(b,3)+(b.taunt>0
 d*=max(.18,1-def)
 if(b.graftUntil>timer){let blocked=min(d,b.graftWard);b.graftWard-=blocked;d-=blocked}
 petWound27(b,d)}
+function respawnDelay(b){
+ const base=b.small?16:[12,14,30,16][b.role]
+ const cut=val('复活')+Number(has('rootsong'))+2*has('common2')+(b.small&&has('s6')?3:0)
+ const factor=b.small&&has('immortal')&&RPG.priests>0?.5:1
+ return max(4,(base-cut)*factor)
+}
 function petWound27(b,d){
  b.hp-=max(0,d-b.shield);b.shield=max(0,b.shield-d)
 if(b.hp>0)return
 if(!b.saved&&(b.role===2&&has('g12')||b.w===2&&has('w2_7')||b.w===4&&has('w4_7'))){b.saved=true;b.hp=b.max*.6;effectAt(b,G,40,'leaf');return}
 if(b.role===4){b.life=0;return}
-b.jump=null;b.dead=max(2,[8,10,25,12][b.role]-val('复活')-has('rootsong')-2*has('common2')-(b.small?3*has('s6'):0))*(b.small&&has('immortal')?.5:1)
+b.jump=null;b.dead=respawnDelay(b)
 effectAt(b,'#c7985e',21,'leaf')
 if(b.small){let killsBefore=run.kills
 if(learned('splinter'))shootSplinters(b,10,7,'chip')
@@ -3142,7 +3162,7 @@ if(has('w1_5')&&n%3===0&&e.hp>0){
 }
 if(has('w1_6'))for(let q of en.slice(0,3))if(q.hp>0)shoot(b.x,b.y,q,d*.4,W)
 }else if(w===3){
-let a=Math.atan2(e.y-b.y,e.x-b.x),l=has('w3_0')?87+30*has('pierceL'):62
+let a=Math.atan2(e.y-b.y,e.x-b.x),l=(has('w3_0')?87+30*has('pierceL'):62)*meleeScale()
 effectAt(b,'#dfff95',l,'stab',{x:b.x+cos(a)*l,y:b.y+sin(a)*l})
 for(let q of en){let x=q.x-b.x,y=q.y-b.y,t=x*cos(a)+y*sin(a)
 if(t>=0&&t<=l&&abs(y*cos(a)-x*sin(a))<(has('w3_0')?17+3*has('pierceW'):10)){
@@ -3168,10 +3188,10 @@ if(has('w4_4')&&e.type!==3&&e.hp<e.max*.2)damage(e,e.hp)
 if(has('w4_3')&&n%2===0)shoot(b.x,b.y,pick(en),d,W)}
 if(spin){if(w===0&&has('danceHeal'))b.hp=min(b.max,b.hp+10)
 splash(b,w===0&&has('danceRadius')||w===4&&has('spinR')?48:40,d*(w===0&&has('w0_3')?2:1)*(w===0&&has('dancePower')?1.25:1),tones[w],q=>{if(w===0&&has('danceSlow'))q.chill=2;if(w===0&&has('danceDrain'))b.hp=min(b.max,b.hp+3)},'spin')}
-else{hit(1);effectAt(b,tones[w]||'#c9f282',20,'slash',e,.19)}
+else{hit(1);effectAt(b,tones[w]||'#c9f282',b.role===0?20*meleeScale():20,'slash',e,.19)}
 if(w===4&&has('w4_5')&&e.hp<=0)b.fury=timer+2}
 if(b.small&&has('s7')&&n%5===0)sprout(b)
-if(b.lv>=3&&e.type!==3)e.x=min(640,e.x+2)
+if(b.lv>=3&&e.type!==3)e.x=min(e.juvenile?634:639,e.x+2)
 }
 function giantSkill(b,e,d){
 if(b.jump)return
@@ -3187,6 +3207,12 @@ if(RPG.form===2||has('nest'))sprout(b,2)
 }
 function stride(b){
  return ([52,40,32,42,56][b.role]+2*b.lv)*(1+val('树人移')/100)*(b.role===2&&run.awards.pet==='giant'?2:1)
+}
+function meleeScale(){return 1+run.rangeBoost*.5}
+function attackReach(b){
+ if(b.role===2)return run.awards.pet==='giant'?76:38
+ let reach=b.w===3?53:b.w===5?74:17
+ return b.role===0?reach*meleeScale():reach
 }
 function farGain(){return run.rangeBoost+val('弓程')/100}
 function bowReach(){return run.awards.pet==='archer'?999:min(150,run.reach*.35)*(1+farGain())}
@@ -3249,7 +3275,7 @@ if(b.jump){let j=b.jump,f=min(1,(j.t+=dt)/.58);b.x=j.x+(j.u-j.x)*f;b.y=j.y+(j.v-
 if(f===1){splash(b,has('leapSize')?91:76,j.d*(has('leapPower')?4:2),'#ffdb80',q=>q.stun=.45,'quake');if(has('g11'))spike(b.x,b.y);if(learned('steelImpact')&&b.shoulder)b.shoulder.cd=0;b.jump=null}continue}
 let e=p?null:claimTarget(b,bow?ranged:targets,claims,bow?shotRange:Infinity,gun&&has('m4'))
 b.mark=e
-let reach=g?(r.awards.pet==='giant'?76:38):w===3?53:w===5?74:17,by=195+sin(b.i*2.4+role)*93,bx=120+r.reach*(bow?.24:p?.15:.45)+cos(b.i*2)*19
+let reach=attackReach(b),by=195+sin(b.i*2.4+role)*93,bx=120+r.reach*(bow?.24:p?.15:.45)+cos(b.i*2)*19
 if(role===0)by=b.lane??195
 if(e&&!bow&&!p&&dist(b,e)<=reach){bx=b.x;by=b.y}
 else if(e&&!bow&&!p){let off=sin(b.i*2.4)*1.17;bx=e.x-reach*.76*cos(off);by=e.y+sin(off)*reach*.76
@@ -3275,7 +3301,7 @@ b.walk=hypot(fromX-b.x,fromY-b.y);b.gait=(b.gait||0)+b.walk*.35
 if(b.walk>.08&&b.anim===0)b.face=bx>=fromX?1:-1
 if(p){
 if(has('p5'))for(let v of buddies)if(v.dead>0)v.dead=max(.001,v.dead-dt*.35)
-if(has('p8')&&!b.saved&&buddies.filter(v=>v.dead>0).length>=3){b.saved=true;for(let v of buddies)if(v.dead>0)v.dead=.01;b.dead=12;b.hp=0;effectAt(b,G,115,'leaf');continue}
+if(has('p8')&&!b.saved&&buddies.filter(v=>v.dead>0).length>=3){b.saved=true;for(let v of buddies)if(v.dead>0)v.dead=.01;b.dead=respawnDelay(b);b.hp=0;effectAt(b,G,115,'leaf');continue}
 if(b.cd<=0){let list=buddies.filter(v=>living(v)&&v.hp<v.max).sort((a,b)=>a.hp/a.max-b.hp/b.max)
 for(let v of list.slice(0,r.awards.pet==='priest'?9:has('p0')?3:1)){b.cd=(has('p7')?.65:1.3)/r.rate/(1+extraStat(b,1));b.anim=.3;v.hp=min(v.max,v.hp+(has('p4')?32:16)*(1+extraStat(b,0)));if(has('p3')||r.awards.pet==='priest')v.shield=12
 if(has('p6'))for(let u of buddies)if(living(u)&&dist(u,v)<50)u.hp=min(u.max,u.hp+6)
@@ -3519,6 +3545,7 @@ function effect(f){
  return ['', '收获效果翻倍','阳光消耗翻倍，收获效果三倍','成熟消耗减少 '+(3+val('早熟'))+' 点','培育时邻果成长 '+(1+val('共熟'))+' 点','收获返还 '+(3+val('花蜜'))+' 点阳光','','同时获得两种属性','每过一夜收益增加 25%','收获时邻果成长 '+(3+val('连枝'))+' 点'][f.m]}
 function reward(f,t){let r=run,v=bonus(f,t),label=gain(f,t);if([0,1,4].includes(t))r.invest[t]+=v;[()=>r.dmg+=v/100,()=>r.rate+=v/100,()=>r.count+=v,()=>r.trees+=v,()=>r.area+=v/100,()=>r.extraSun+=v,()=>{r.hp+=v;r.max+=v;r.fruitLife+=lifePercent(v)},null,()=>r.rangeBoost+=v/100][t]();r.harvest.push(label)}
 function fruitReadout(f,t=f.type){
+ if(t===8)return gain(f,t)+' · 近战树人 +'+bonus(f,t)/2+'%'
  return t===7?mechGain(f):t===6?'巨树生命 +'+bonus(f,t)+' · 召唤物生命 +'+lifePercent(bonus(f,t))+'%':gain(f,t)
 }
 function shine(i,k){let [x,y]=sites[i];for(let j=0;j<(orchardTool?7:18);j++)puffs.push({x,y,dx:random()*95-48,dy:-10-random()*72,t:T,k})}
@@ -4515,7 +4542,7 @@ function promote(t,n){
  for(let j=0;j<3;j++)mount(ids[j%ids.length]??0)
  }
  if(n===20){queue.unshift({type:'gun',t,n});return}
- if(n===30){name='电磁轨道炮';desc='每八秒沿指针方向发射贯穿射线，动能逐渐衰减'}
+ if(n===30){name='电磁轨道炮';desc='沿指针发射贯穿射线，基础间隔 8 秒，享受一半攻速加成'}
  }else{
  if(n===10){name='繁茂共生';desc='选择一件额外武器及一项对应强化';queue.push({type:'extra',from:'canopy'})}
  if(n===20){queue.unshift({type:'green',t,n});return}
@@ -5440,7 +5467,7 @@ greenArt();slashArt();weatherFX();eggArt();renderAmmo();drawRail();wind(true);pr
 function hud(){battleLabel();
 let r=run;tile(10,8,178,28);txt('Lv.'+r.lv,32,22,11,G);bar(54,14,123,9,r.hp/r.max,'#c94e46');bar(54,26,123,4,r.xp/(9+r.lv),'#a0dd65');txt(Math.ceil(r.hp)+' / '+r.max,113,18,9)
 txt('第 '+r.night+' / 30 夜    '+(spawn+r.reinforced-en.length)+' / '+(total+r.reinforced),292,22,10)
-if(r.awards['1_30']){bar(13,66,74,5,1-r.railCD/8,cold);if(r.beam)box(14,67,72,3,W)}
+if(r.awards['1_30']){bar(13,66,74,5,clamp(1-r.railCD/8,0,1),cold);if(r.beam)box(14,67,72,3,W)}
 if(r.guns)tap(12,41,76,'炮台 × '+r.guns,()=>{paused=r.tech.menu=true;held=false},G)
 tap(390,10,85,'军团 × '+buddies.length,()=>{paused=roster=true;held=false});tap(484,10,35,speed+'x',()=>speed=3-speed);tap(524,10,46,'暂停',()=>{paused=true;held=false})
 if(!paused&&!finish)shootCue()}
