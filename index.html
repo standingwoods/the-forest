@@ -414,7 +414,7 @@ const fairy=(()=>{
    return
   }
   const pages=[
-   ['守夜战斗','按住左键攻击，移动鼠标瞄准。','虚线内是树根突刺的射程。','破空果可延长射程。','守住 30 夜，击败首领。'],
+   ['守夜战斗','按住左键瞄准，可临时接管自动普攻。','自动普攻优先攻击射程内最前方的敌人。','破空果可延长虚线内的射程。','守住 30 夜，击败首领。'],
    ['根系生长','点根尖查看效果，再点「延伸根系」。','拖动地图，滚轮缩放。','同系分支满足条件后可升级。','流派达到 10、20、30 级时觉醒。'],
    ['果实培育','悬停看属性，长按左键灌注。','阳光催熟，养分提升品质。','右键放下工具，左键采摘带勾的果实。','剪掉果实，次日会长出其他品种。'],
    ['森林成长','结算获得种子，回到森林永久强化。','花丛提升基础属性，小动物帮助育果。','蘑菇群强化生存，小树林强化流派。','选择节点后，点击「点亮节点」。']
@@ -434,13 +434,13 @@ const fairy=(()=>{
    en.find(q=>q.hp>0&&!q.entering&&q.x<=range(q.y)-5&&canAim(q.x,q.y))
  }
  function waiting(){
-  return !(held&&canAim(mx,my))&&!!lessonEnemy()
+  return !autoAttack&&!(held&&canAim(mx,my))&&!!lessonEnemy()
  }
  function swing(){
   done('attack');outside=0
  }
  function combat(){
-  if(run.intro||finish||paused||!needs('attack'))return
+  if(run.intro||finish||paused||autoAttack||!needs('attack'))return
   const q=lessonEnemy(),bad=mx>range(my)&&my>41&&my<339&&held
   if(!bad)outside=0
   else if(!outside)outside=t
@@ -6702,6 +6702,28 @@ function homeLane(b){
  let n=[0,run.bows,RPG.giants,RPG.priests][b.role]
  return b.role===0?b.lane??195:70+247*(b.i+.5)/max(1,n)
 }
+// This is a local control preference, independent of run and progression saves.
+const autoAttackKey='theForest.autoAttack.v1'
+let autoAttack=false
+try{autoAttack=localStorage.getItem(autoAttackKey)==='1'}catch{}
+function toggleAutoAttack(){
+ held=false
+ autoAttack=!autoAttack
+ try{localStorage.setItem(autoAttackKey,autoAttack?'1':'0')}catch{}
+}
+function frontEnemy(){
+ let best=null
+ for(const e of en){
+  if(best&&e.x>=best.x)continue
+  if(eligibleGreen(e)&&!e.entering&&canAim(e.x,e.y))best=e
+ }
+ return best
+}
+function autoAttackButton(){
+ let hot=hit(301,10,62,21,toggleAutoAttack)
+ tile(301,10,62,21,hot?'#426652':autoAttack?'#235038':'#193134ec',hot?G:autoAttack?'#99efac':'#97b292')
+ txt('自动普攻 '+(autoAttack?'开':'关'),332,21,10,hot?G:autoAttack?'#baf9c1':W)
+}
 function toggleOrders(){
  held=false;run.defendTree=!run.defendTree
  for(let b of buddies){
@@ -11270,9 +11292,10 @@ function greenArt(){
  }}
 }
 function shootCue(){
- if(my<42||my>338||mx<65)return
- let r=run,valid=canAim(mx,my),k=valid?'#eaffb6':'#ff886c'
- let x=round(mx),y=round(my),size=6
+ let auto=autoAttack&&!held,target=auto?frontEnemy():null
+ if(auto?!target:(my<42||my>338||mx<65))return
+ let r=run,k=auto?'#9fffc0':canAim(mx,my)?'#eaffb6':'#ff886c'
+ let x=round(target?.x??mx),y=round(target?.y??my),size=6
  for(let j of [-1,1])for(let h of [-1,1]){
  let u=x+j*size,v=y+h*size
  path([u-j*3,v,u,v,u,v-h*3],D,1);path([u-j*3,v,u,v,u,v-h*3],k)
@@ -11288,7 +11311,14 @@ let r=run,n=r.night,L=r.links;timer+=dt;cd-=dt;gunCD-=dt
 r.rate=r.baseRate+((timer<5?val('开场'):0)+(r.fastUntil>timer?5:0)+(val('连速')?min(4,floor(timer/3)):0))/100
 r.hp=min(r.max,r.hp+r.max*val('自愈')*dt/1000)
 wave();advanceBattle(dt);fireGuard();if(finale27)return;
-fly(dt);advanceShells(dt);if(held&&finish===0)attack(mx,my)
+fly(dt);advanceShells(dt)
+if(!finish&&!finale27){
+ if(held)attack(mx,my)
+ else if(autoAttack){
+  let target=frontEnemy()
+  if(target)attack(target.x,target.y)
+ }
+}
 martial.stepAll(dt);greenStep(dt);railTick(dt)
 let targets=en.filter(e=>e.x<=640&&e.x<=patrolEdge(e.y)+26&&e.hp>0&&!e.flight).sort((a,b)=>a.x-b.x)
 if(r.guns)cannonTick(dt,en.filter(eligibleGreen))
@@ -11341,7 +11371,8 @@ for(let s of shots)if(s.impact){
 greenArt();slashArt();weatherFX();eggArt();renderAmmo();drawRail();wind(true);previewTurret()}
 function hud(){battleLabel();
 let r=run;tile(10,8,178,28);txt('Lv.'+r.lv,32,22,11,G);bar(54,14,123,9,r.hp/r.max,'#c94e46');bar(54,26,123,4,r.xp/(9+r.lv),'#a0dd65');txt(Math.ceil(r.hp)+' / '+r.max,113,18,9)
-txt('第 '+r.night+' / 30 夜    '+(spawn+r.reinforced-en.length)+' / '+(total+r.reinforced),292,22,10)
+txt('第'+r.night+'/30夜  '+(spawn+r.reinforced-en.length)+'/'+(total+r.reinforced),244,22,10)
+if(!paused)autoAttackButton()
 if(r.awards['1_30']){bar(13,66,74,5,clamp(1-r.railCD/8,0,1),cold);if(r.beam)box(14,67,72,3,W)}
 if(r.guns)tap(12,41,76,'炮台 × '+r.guns,()=>{paused=r.tech.menu=true;held=false},G)
 tap(368,10,67,'军团 × '+buddies.length,()=>{paused=roster=true;held=false});tap(440,10,30,speed+'x',()=>speed=3-speed);tap(475,10,35,'暂停',()=>{paused=true;held=false})
