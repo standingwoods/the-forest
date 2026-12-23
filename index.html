@@ -284,6 +284,7 @@ function pauseChoice(next){
 function pausePanel(){
  buttons=[]
  box(0,0,640,360,'#07161cc2')
+ if(dialog==='statistics')return statsPanel()
  if(dialog==='pause'){
  tile(193,61,254,238,'#142c2efc','#8da67a')
  txt('暂停',320,90,16,G)
@@ -292,6 +293,7 @@ function pausePanel(){
  tap(239,171,162,'保存并退出',saveRun)
  tap(239,203,162,'放弃本局',()=>pauseChoice('abandon'),'#ffac89')
  drawVolume()
+ statsButton(274,305)
  txt(saveError||'Esc  继续游戏',320,277,10,saveError?'#ffb79b':'#a8cbb1')
  }else{
  let abandon=dialog==='abandon'
@@ -301,14 +303,16 @@ function pausePanel(){
  if(saveError)txt(saveError,320,185,10,'#ffb79b')
  tap(200,207,108,abandon?'取消':'否',cancelDialog,G)
  tap(332,207,108,abandon?'确认放弃':'是',()=>{
+ const replaced=abandon?null:checkpoint?.data?.report?.id
  if(!clearSlot(!abandon))return
+ closeReplaced(replaced)
  pauseChoice('')
  if(abandon){roster=breed=listOpen=false;run.tech.menu=false;run.tech.pick=null;growing=travel=null;end(false)}
  else newRun()
  },'#ffb592')
  }
 }
-function cancelDialog(){pauseChoice(dialog==='abandon'?'pause':'')}
+function cancelDialog(){if(dialog==='statistics'){statsNext=null;pauseChoice(statsBack);return}pauseChoice(dialog==='abandon'?'pause':'')}
 function clearSlot(force=false){
  if(!force&&!activeSlot)return true
  try{
@@ -321,6 +325,10 @@ function clearSlot(force=false){
  }catch(e){saveError='无法清除存档，请检查浏览器存储';return false}
 }
 function startChoice(){
+ if(!statsSetting())return statsAsk(startChoiceReady)
+ startChoiceReady()
+}
+function startChoiceReady(){
  difficultyOpen=false
  checkpoint=readCheckpoint()
  if(checkpoint)pauseChoice('replace')
@@ -347,6 +355,7 @@ function writeCheckpoint(){
  if(localStorage.getItem(saveSlot)!==raw)throw Error()
  checkpoint=JSON.parse(raw)
  activeSlot=checkpoint.tag
+ if(!watering)recordRun('saved')
  return true
  }catch(e){return false}
 }
@@ -401,6 +410,7 @@ function continueRun(){
  roster=s.roster;breed=s.breed;breeding=s.breeding;listOpen=s.listOpen
  until=0;autoNotice=null;group=-1;difficultyOpen=false;activeSlot=s.tag;mode=s.phase;pauseChoice('')
  prepareFoundry()
+ initReport(run,'legacy-'+s.tag);recordRun('open')
  if(s.refund)note('已返还 '+s.refund+' 次根系生长')
  }catch(e){mode='menu';runSkills=null;memo={};note('存档内容不完整，无法继续')}
 }
@@ -612,11 +622,12 @@ function oakRibbon(points,ink,style=0){
   for(let h=i;h<min(i+len,u.length-1);h++)line(...u[h],...u[h+1],ink[k])
  }
 }
-function giant(l,dark,m=0,pivot=0){
+function giant(l,dark,m=0,pivot=0,nature=0,grove=0){
  let f=(l-1)/18,w=82+l*2,top=round(9*f),tip=round(307+106*f)
  let wood=dark?['#171929','#2c2232','#4a3039','#734345','#99594a','#c98559','#ffd38b']:
  ['#281c28','#482631','#713833','#994e35','#c87340','#e9a957','#ffe299']
  let p=dark?['#0b1b2b','#112e3b','#164548','#205c53','#357762','#529263','#83b969','#bbd47c']:garden
+ if(nature){wood=cambium(nature);p=sapColors(nature)}
  let stemIndex=0,leafInk=p
  const convert=[5,15,11,16,99,4,99,14,12,99,18,99,23,21,99,26,17,99,23]
  function stem(list,style){
@@ -665,6 +676,27 @@ function giant(l,dark,m=0,pivot=0){
   oval(x,y,4+R()*16,2+R()*8,'#0b24301a')
  }
  for(let [x,y,r] of [[w+94,259,54],[w+40,303,52],[w+85,326,24],[w+12,342,78]])oval(x,y,r,8,'#0718215b')
+ forestRim(grove,false,0)
+ if(nature>=2){
+  let b=cambium(nature)
+  oakRibbon([[w*.6,165,22],[w+26,129,16],[w+79,104,10],[w+112,48,3],[w+158,11,0]],b,1)
+  oakRibbon([[w*.65,215,15],[w+19,234,12],[w+45,221,8],[w+59,194,3],[w+72,185,0]],b,1)
+  if(nature===3){
+   oakRibbon([[w+17,234,11],[w+59,228,10],[w+91,195,8],[w+120,191,5],[w+137,165,0]],b,1)
+   oakRibbon([[w+55,235,5],[w+88,218,5],[w+132,222,3],[w+153,199,0]],b,1)
+   oakRibbon([[w+35,122,15],[w+122,105,14],[w+194,123,8],[w+237,104,4],[w+255,80,0]],b,1)
+   oakRibbon([[w+144,112,4],[w+178,124,6],[w+192,149,3],[w+213,151,0]],b,1)
+   cambiumVein([w+25,231,w+84,222,w+70,193,w+117,190],nature,0)
+   for(let [dx,y,r] of [[224,108,29],[198,118,22],[252,86,26],[197,144,21],[140,165,18],[106,188,15],[149,202,16]]){
+    mat(w+dx,y,r,r*.48,.15)
+    canopySprig(w+dx+4,y,r*.71,.57,p,3)
+   }
+  }
+  for(let j=0;j<2;j++){
+   let a=w+57+j*9
+   mat(a,198-j*10,13-j,7,.26);canopySprig(a,198-j*10,12,-.96,p,3)
+  }
+ }
  // Far roots and the dark side of the trunk.
  stem([[w*.32,143,29],[w*.82,194,26],[w+10,222,18],[w+46,246,12],[w+73,245,7],[w+115,257,2],[w+137,254,0]])
  stem([[w+52,246,6],[w+68,251,5],[w+82,261,2],[w+105,263,0]],2)
@@ -706,9 +738,9 @@ function giant(l,dark,m=0,pivot=0){
   oval(x-1,y+2,s+1,s*.51,wood[0]);oval(x,y+1,s,s*.46,q[1])
   oval(x,y-1,s,s*.34,q[3]);oval(x-1,y-2,s*.88,s*.25,q[2]);box(x-3,y-3,4,1,q[3])
  }
- if(m<12){shelf(w*.8,226,6);shelf(w*.86,233,9);shelf(w*.76,238,4)}
+ if(m<12&&nature<2){shelf(w*.8,226,6);shelf(w*.86,233,9);shelf(w*.76,238,4)}
 
- if(l>6&&m<24){shelf(w*.12,284,7);shelf(w*.21,289,5)}
+ if(l>6&&m<24&&nature<2){shelf(w*.12,284,7);shelf(w*.21,289,5)}
  seed=127
  for(let [x,y,a,b] of [[w+30,249,11,4],[w+93,248,8,3],[w+56,289,7,3],[w+74,303,7,3],[w+14,299,12,4],[w+63,318,9,4],[w+9,341,18,8],[w*.24,332,13,5],[w*.03,339,25,9],[w+125,252,5,3]])mat(x,y,a,b,.3)
  for(let i=0;i<16;i++){
@@ -745,6 +777,7 @@ function giant(l,dark,m=0,pivot=0){
   mat(w*.63,316,r,5,.3)
   mat(end-19,84,r,6,.4)
  }
+ if(nature)ancientFrame(nature,w,top,m)
  if(m>=12)alloyHeart(pivot,188,m,w)
  if(m>=28){
   scute([[w*.42,164,5],[w*.69,124,12],[w+1,111,10],[w+24,102,3]],0,true)
@@ -758,11 +791,12 @@ function giant(l,dark,m=0,pivot=0){
   scute([[w+23,121+top,3],[w+58,132+top,5],[w+75,135+top,3]],1)
   scute([[w+84,130+top,4],[w+98,117+top,4],[w+129,105+top,1]],0)
  }
+ forestRim(grove,false,1)
  // Separate leaf masses arch over the field. Leaf clusters follow the terrain brush.
  let baseLayer=c
  if(dark){
   let front=document.createElement("canvas");front.width=640;front.height=360
-  if(m)cache.alloyFront=front;else cache['front'+l]=front;c=front.getContext("2d");c.imageSmoothingEnabled=false
+  if(m||nature||grove)cache.alloyFront=front;else cache['front'+l]=front;c=front.getContext("2d");c.imageSmoothingEnabled=false
  }
  seed=735
  let edge=[[0,132,48],[.15,115,41],[.28,96,42],[.44,77,39],[.57,74,32],[.71,65,37],[.84,58,38],[.96,26,31]]
@@ -786,14 +820,100 @@ function giant(l,dark,m=0,pivot=0){
  }
  for(let [k,y] of [[.043,121],[.23,94],[.39,74],[.56,54],[.75,48],[.90,27]])mat(k*tip,y+top,19,9,1)
 
- if(dark){c=baseLayer;c.drawImage(m?cache.alloyFront:cache['front'+l],0,0)}
+ if(dark){c=baseLayer;c.drawImage(m||nature||grove?cache.alloyFront:cache['front'+l],0,0)}
 }
+
+// An opacity field for the two forest banks. The tree, grass and units never
+// enter this buffer. Neighbours take the maximum coverage instead of adding it.
+let groveFade
+function forestOpacity(){
+ if(!groveFade){
+  const fog=document.createElement('canvas'),surface=document.createElement('canvas')
+  fog.width=160;fog.height=90;surface.width=640;surface.height=360
+  const brush=fog.getContext('2d')
+  groveFade={fog,surface,brush,ctx:surface.getContext('2d'),pixels:brush.createImageData(160,90),
+   goal:new Float32Array(14400),amount:new Float32Array(14400)}
+ }
+ const a=groveFade,{goal,amount,pixels}=a
+ if(a.night!==run.woodland){
+  a.night=run.woodland;a.last=T-1/60;a.active=false
+  amount.fill(0)
+ }
+ const dt=clamp(T-a.last,0,.15)
+ if(dt===0)return a.active?a:null
+ a.last=T
+ if(!a.active&&!en.length&&!buddies.length)return null
+ goal.fill(0)
+ function mark(x,y,rx,ry){
+  const l=max(0,Math.ceil((x-rx-2)/4)),r=min(159,floor((x+rx-2)/4))
+  const top=max(0,Math.ceil((y-ry-2)/4)),end=min(89,floor((y+ry-2)/4))
+  const sx=1/(rx*rx),sy=1/(ry*ry)
+  for(let j=top;j<=end;j++){
+   const dy=4*j+2-y,h=dy*dy*sy
+   for(let i=l,k=j*160+l;i<=r;i++,k++){
+    if(goal[k]===1)continue
+    const dx=4*i+2-x,q=h+dx*dx*sx
+    if(q>=1)continue
+    const f=min(1,(1-q)*1.33)
+    goal[k]=max(goal[k],f*f*(3-2*f))
+   }
+  }
+ }
+ for(let e of en){
+  if(e.hp<=0||e.flight>0)continue
+  if(e.type===3)mark(e.x,e.y-16,82,92)
+  else if(e.type===2)mark(e.x,e.y-19,37,46)
+  else mark(e.x,e.y-7,21,25)
+ }
+ for(let b of buddies){
+  if(!living(b)||b.life<=0)continue
+  if(b.role===2){
+   let s=run.awards.pet==='giant'?1.6:1
+   mark(b.x,b.y-21*s,39*s,51*s)
+  }else mark(b.x,b.y-7,20,24)
+ }
+ // Use the presentation clock: pausing freezes the clearing, even at 3x speed.
+ const enter=1-Math.exp(-dt/.075),leave=1-Math.exp(-dt/.36)
+ let active=false
+ for(let i=0;i<amount.length;i++){
+  let f=amount[i],g=goal[i]
+  f+=(g-f)*(g>f?enter:leave)
+  if(f<.002)f=0
+  else active=true
+  amount[i]=f
+  pixels.data[4*i+3]=round(f*178)
+ }
+ a.active=active
+ if(!active)return null
+ a.brush.putImageData(pixels,0,0)
+ return a
+}
+function drawSwath(photo,mask){
+ if(!mask){c.drawImage(photo,0,0);return}
+ const d=mask.ctx
+ d.globalCompositeOperation='copy'
+ d.drawImage(photo,0,0)
+ d.globalCompositeOperation='destination-out'
+ d.drawImage(mask.fog,0,0,640,360)
+ c.drawImage(mask.surface,0,0)
+}
+function releaseGrove(v){
+ v.image?.close?.();v.front?.close?.()
+ for(let layer of v.banks||[])layer.close?.()
+}
+
 
 function woods(home,l=1){
 layer('land'+home,()=>terrain(!home))
 if(home){c.save();c.translate(640,0);c.scale(-1,1)}
 let metal=home?null:foundryView('battle',l,true)
-if(metal)c.drawImage(metal.image,0,0)
+if(metal?.banks?.length){
+ const mask=forestOpacity(),[base,far,near]=metal.banks
+ c.drawImage(base,0,0)
+ drawSwath(far,mask)
+ c.drawImage(metal.image,0,0)
+ drawSwath(near,mask)
+}else if(metal)c.drawImage(metal.image,0,0)
 else layer('tree'+home+l,()=>giant(home?5:l,!home))
 if(!home)cache.fieldFront=metal?.front||cache['front'+l]
 if(home)c.restore()}
@@ -1222,49 +1342,52 @@ function forgeNext(){
 function foundryStart(){
  const defs=[box,dot,oval,line,path,spray,curve,limb,vine,oakRibbon,giant,crown,
   alloyMix,ingot,alloyPin,scute,duct,artery,alloyRoots,alloyFoot,alloyBough,hub,
-  alloyHeart,vane,vaneCluster,hangingCable,isForged,crownJoints]
+  alloyHeart,vane,vaneCluster,hangingCable,isForged,crownJoints,
+  forestCopy,forestRim,paintForest,sapColors,amberLeaf,canopySprig,cambium,heartPaths,cambiumVein,ancientFrame,dayBoughs]
  let source='const {sin,cos,abs,floor,round,min,max,hypot,random}=Math,pi=Math.PI;let c,seed=397,cache={},redInk=false;'+
   'const R='+R+',clamp='+clamp+',pickSeed='+pickSeed+';'+
   'const document={createElement:()=>new OffscreenCanvas(640,360)};'+
   'const {bark,garden,sites,foundryInk,flux,blueAsh,heartwood,cableInk}='+JSON.stringify({bark,garden,sites,foundryInk,flux,blueAsh,heartwood,cableInk})+';\n'+
-  defs.join('\n')+'\nonmessage=({data})=>{let {view,key,m,l,p}=data,a=document.createElement();seed=397;c=a.getContext("2d");c.imageSmoothingEnabled=false;'+
-  'if(view==="battle")giant(l,true,m,p);else crown(m,l);let image=a.transferToImageBitmap(),front=view==="battle"?cache.alloyFront.transferToImageBitmap():null;postMessage({view,key,image,front},front?[image,front]:[image])}'
+  defs.join('\n')+'\nonmessage=({data})=>{let {view,key,m,l,p,n,f}=data,a=document.createElement();seed=397;c=a.getContext("2d");c.imageSmoothingEnabled=false;'+
+  'if(view==="battle")giant(l,true,m,p,n,f);else crown(m,l,n,f);let image=a.transferToImageBitmap(),front=view==="battle"?cache.alloyFront.transferToImageBitmap():null;const banks=front&&f?[cache.standBase,cache.groveFar.plate,cache.groveNear.plate].map(p=>forestCopy(p).transferToImageBitmap()):[];postMessage({view,key,image,front,banks},front?[image,front,...banks]:[image])}'
  let url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
  try{foundryWorker=new Worker(url)}finally{URL.revokeObjectURL(url)}
  foundryWorker.onmessage=({data})=>{
   forgeBusy=false;forgeNext()
-  let {view,key,image,front}=data,v=foundryViews[view]
-  if(key!==v.wait){image.close();front?.close();return}
-  v.image?.close?.();v.front?.close?.()
-  Object.assign(v,{key,image,front,wait:''})
+  let {view,key,image,front,banks}=data,v=foundryViews[view]
+  if(key!==v.wait){releaseGrove(data);return}
+  releaseGrove(v)
+  Object.assign(v,{key,image,front,banks,wait:''})
  }
  foundryWorker.onerror=()=>{foundryWorker.terminate();foundryDisabled=true;foundryWorker=null}
 }
 function foundryView(view,l,draw=false,shown=run.shown){
  let m=min(30,run.counts[1]),v=foundryViews[view]
- if(!m||view==='day'&&m<10)return
- let p=view==='battle'&&m>=20?socketX(shown):0,key=m+'-'+l+'-'+p
+ let n=forestTier(3),f=forestTier(0),signature=m+'-'+n+'-'+f+'-'
+ if(!f&&!n&&(!m||view==='day'&&m<10))return
+ let p=view==='battle'&&m>=20?socketX(shown):0,key=signature+l+'-'+p
  if(v.key===key){v.next=null;v.wait=''}else{
   if(!foundryDisabled&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'){
    try{
     if(!foundryWorker)foundryStart()
-    if(v.wait!==key){v.next={view,key,l,m,p};v.wait=key;forgeNext()}
+    if(v.wait!==key){v.next={view,key,l,m,p,n,f};v.wait=key;forgeNext()}
    }catch{foundryDisabled=true}
   }
-  if(draw&&(!v.key?.startsWith(m+'-')||foundryDisabled||typeof Worker!=='function'||typeof OffscreenCanvas!=='function')){
+  if(draw&&(!v.key?.startsWith(signature)||foundryDisabled||typeof Worker!=='function'||typeof OffscreenCanvas!=='function')){
    let old=c,s=seed,a=document.createElement('canvas')
    try{
     a.width=640;a.height=360;c=a.getContext('2d');c.imageSmoothingEnabled=false;seed=397
-    if(view==='day')crown(m,l);else giant(l,true,m,p)
-    v.image?.close?.();v.front?.close?.();v.next=null
-    Object.assign(v,{image:a,key,front:view==='battle'?cache.alloyFront:null,wait:''})
+    if(view==='day')crown(m,l,n,f);else giant(l,true,m,p,n,f)
+    releaseGrove(v);v.next=null
+    const banks=view==='battle'&&f?[cache.standBase,cache.groveFar.plate,cache.groveNear.plate]:[]
+    Object.assign(v,{image:a,key,banks,front:view==='battle'?cache.alloyFront:null,wait:''})
    }finally{c=old;seed=s}
   }
  }
- if(v.key===key||v.key?.startsWith(m+'-'))return v
+ if(v.key===key||v.key?.startsWith(signature))return v
 }
 function prepareFoundry(){
- if(!run.counts[1]||typeof Worker!=='function')return
+ if(typeof Worker!=='function'||(!run.counts[1]&&!forestTier(0)&&!forestTier(3)))return
  foundryView('battle',min(19,run.shown))
  foundryView('day',capacity())
 }
@@ -1402,27 +1525,687 @@ function drawRail(){
 }
 
 
+// Ecological succession: the same stands remain in place as new rows grow.
+function forestCopy(src){
+ let dst=document.createElement('canvas')
+ dst.width=640;dst.height=360
+ if(src)dst.getContext('2d').drawImage(src,0,0)
+ return dst
+}
+function forestRim(rank,day,edge){
+ if(!rank)return
+ let id=day?'groveDay':edge?'groveNear':'groveFar'
+ if(cache[id]?.rank!==rank){
+  let dst=c,plate=document.createElement('canvas')
+  plate.width=640;plate.height=360
+  try{
+   c=plate.getContext('2d');c.imageSmoothingEnabled=false
+   const floorArt=day?null:forestCopy()
+   paintForest(rank,day,edge,floorArt?.getContext('2d'))
+   cache[id]={rank,plate,floorArt}
+  }finally{c=dst}
+ }
+ if(day){c.drawImage(cache[id].plate,0,0);return}
+ // Store ground shadows separately from the two banks so that restoring a
+ // crown never needs to reconstruct or tint the hero tree.
+ c.drawImage(cache[id].floorArt,0,0)
+ if(!edge){
+  cache.standBase=forestCopy(c.canvas)
+  c.clearRect(0,0,640,360)
+ }
+}
+function paintForest(rank,day,edge,ground){
+ const old=seed
+ const colors=day?[
+ ['#265b66','#286d67','#438a68','#58a675','#87c689','#bade87'],
+ ['#103947','#19534a','#26714b','#469743','#79b943','#cbe56a'],
+ ['#0e2f38','#104539','#216640','#38873b','#5cac42','#a9d955']
+ ]:[
+ ['#081c31','#102c3c','#0f4747','#206456','#3c905c','#81c66b'],
+ ['#071d2a','#0c3539','#11544a','#217255','#439455','#8fbf62'],
+ ['#061423','#0b3339','#115342','#277b46','#55a548','#afdb67']]
+ function fir(x,y,h,k,i){
+  let p=colors[k],w=h*(.24+R()*.1),a=x+R()*5-3
+  let leaves=c
+  if(ground)c=ground
+  oval(x+1,y,w*.83,h*.066,'#04192975')
+  if(ground){
+   line(x,y,x,y-h*.17,p[0],1);line(x,y-1,x,y-h*.15,'#503e35')
+   c=leaves
+  }
+  line(x,y,a,y-h*.77,p[0],1);line(x,y-1,a-1,y-h*.72,'#715137')
+  for(let t=0;t<6;t++){
+   let r=w*(1-.144*t),v=y-h*(.16+t*.14),b=x+(a-x)*t*.18
+   for(let side of [1,-1]){
+    let light=side<0?1:0,dx=side*r*(.88+R()*.24)
+    for(let j=0;j<3;j++){
+     let s=v-j*h*.043
+     ingot([b,s-h*.28,b+dx*.51,s-h*.088,b+dx,s,b+dx*.64,s-1,b+dx*.66,s+h*.042,b+dx*.28,s,b,s+h*.058],p[j+light])
+    }
+    for(let j=0;j<6;j++){
+     let u=R(),xx=b+dx*u,yy=v-h*(.2-u*.13)+R()*3
+     line(xx,yy,xx+side*(1+R()*3),yy+1,p[2+light+(j%2)])
+     if(side<0&&j%2===0)box(xx,yy-1,2,1,p[i%4?4:5])
+    }
+   }
+  }
+  line(a,y-h,a-1,y-h+5,p[4])
+ }
+ function oak(x,y,h,k,i){
+  let p=colors[k],w=h*.41
+  let leaves=c
+  if(ground)c=ground
+  oval(x+3,y,w*.9,h*.1,'#0517238e')
+  if(ground){
+   line(x,y,x-1,y-h*.22,p[0],2);line(x-1,y,x-2,y-h*.2,'#573e32')
+   c=leaves
+  }
+  line(x,y,x-1,y-h*.5,p[0],2);line(x-1,y,x-2,y-h*.48,'#734c37')
+  for(let s of [-1,1])line(x,y-h*.19,x+s*w*.55,y-h*.57,p[0],1)
+  for(let j=0;j<9;j++){
+   let u=x+sin(j*2.4)*w*(1-j*.095),v=y-h*(.37+j*.061)+R()*3,r=w*(.64+R()*.28-j*.028)
+   oval(u,v,r,r*.73,p[0]);oval(u-1,v-2,r*.91,r*.62,p[1])
+   for(let n=0;n<38;n++){
+    let a=(R()*2-1)*r*.83,b=v-r*.5+abs(a)*.33+R()*r*.38,d=round(r*.21+R()*2)
+    let tone=min(4,1+floor(j*.22+R()+Number(a<0)+.38))
+    oval(u+a,b,d,d*.72,p[tone]);box(u+a-1,b-d*.65,2+R()*2,1,p[tone+1])
+    let tilt=sin(n*15.1)*d
+    box(u+a+tilt,b-2,2,1,p[max(0,tone-1)])
+    box(u+a-tilt,b+1,3,1,p[tone+1])
+   }
+   for(let q=0;q<30;q++){
+    let dx=sin(q*2.41+j*51.1)*r*.88
+    let dy=cos(q*1.67+j*2.71)*r*.52+abs(dx)*.21
+    let shade=clamp(1+floor((.44-dy/r)*1.9+j*.17+sin(q)*.7),1,4)
+    box(u+dx-2,v+dy-1,3+q%4,2,p[shade])
+    box(u+dx-2,v+dy-2,1+q%3,1,p[shade+1])
+   }
+  }
+ }
+ if(!day&&!edge){
+  const stands=[
+   [[164,216,44,24,6],[317,99,48,21,6],[439,80,60,26,7],[589,90,57,36,8],[525,308,68,25,9],[353,312,55,19,8],[224,304,42,21,6]],
+   [[204,199,65,32,10],[274,152,45,23,6],[367,110,53,24,8],[526,117,82,37,14],[632,159,48,27,8],[603,276,46,39,9],[450,274,71,32,12],[290,290,72,32,11],[214,245,34,25,5]],
+   [[194,176,69,36,10],[331,139,66,31,11],[386,178,44,33,8],[458,128,60,43,12],[601,148,64,44,13],[499,207,57,30,10],[630,221,38,37,7],[557,250,66,39,13],[414,260,54,42,10],[342,244,55,27,9],[232,234,52,34,7],[300,326,42,21,6]]
+  ]
+  let scene=[]
+  for(let n=1;n<=rank;n++){
+   seed=6893+n*763
+   for(let [x,y,w,h,count] of stands[n-1]){
+    for(let j=0;j<count;j++){
+     let a=j*2.4+R()*.52,d=Math.sqrt((j+.4)/count),u=round(x+w*d*cos(a)),v=round(y+h*d*sin(a))
+     let r=round((24+22*R()+5*n)*(1.23-d*.45))
+     scene.push([u,v,r,R()<.38?oak:fir,floor(R()*3),floor(R()*65536)+3])
+    }
+   }
+  }
+  scene.sort((a,b)=>a[1]-b[1])
+  let tops=c;c=ground
+  for(let [x,y,h] of scene){
+   oval(x+4,y,h*.64,h*.27,'#09273249')
+   oval(x,y,h*.48,h*.19,'#0d303246')
+   oval(x+5,y-3,h*.27,h*.13,'#071e2a66')
+  }
+  c=tops
+  // Night shadows unify the small trees without changing creature contrast.
+  let soft=[['#0b2230','#10323a','#114844','#1f5d4d','#347957','#60a066'],
+            ['#0c2938','#123c43','#1c524d','#206b56','#38815b','#76a35b'],
+            ['#0c2433','#0d353e','#104542','#18534c','#307163','#509b78']]
+  let base=colors.splice(0,3,...soft)
+  for(let [x,y,h,paint,k,id] of scene){
+   seed=id
+   c=tops;paint(x,y,h,k,id%5);c=ground
+   for(let j=0;j<5;j++){
+    let a=x+R()*14-7,b=y+R()*5-2
+    line(a,b,a+R()*5-2,b-2-R()*3,soft[k][j%3+1])
+    if(j===2)box(a-1,b-3,2,1,soft[k][4])
+   }
+  }
+  colors.splice(0,3,...base)
+  c=tops
+ }
+ // The foreground row sits along the bottom of the screen.
+ for(let n=1;n<=rank;n++){
+  let start=day?0:edge?60:292
+  let count=day?7+n*3:edge?[0,10,15,21][n]:[0,7,12,18][n]
+  seed=227+47*n+113*edge
+  let forest=[]
+  for(let i=0;i<count;i++){
+   let x=start+(i+.12+.72*R())*(650-start)/count
+   let h=day?34+R()*36+n*12:edge?34+R()*18+n*8+9*cos(x*.041)+6*sin(x*.098):29+R()*19+n*6
+   let y=day?278+R()*19-n*7:edge?364+R()*10:34+R()*10+n*8+sin(x*.054)*8
+   forest.push([x,y,h,(n-1)%3,i])
+  }
+  for(let a of forest)(a[4]%3===n%3?oak:fir)(...a)
+  if(day)continue
+  let foliage=c;c=ground
+  for(let j=0;j<n*10;j++){
+   let x=round(start+R()*(640-start)),y=round(edge?352+R()*14-n*4:33+R()*7+n*8+sin(x*.054)*8)
+   for(let i=0;i<6;i++) {
+    let u=x+R()*12,v=y+R()*5
+    line(u,v,u+R()*6-3,v-3-R()*4,colors[n-1][1+floor(R()*3)])
+    if(i%3===1)box(u-1,v-5,2,1,n===3?'#c3f386':'#87cd70')
+   }
+  }
+  c=foliage
+  if(n===3&&edge){
+   for(let i=0;i<14;i++){
+    let x=144+i*39+R()*32
+    fir(x,380+R()*7,49+R()*20,i%2?1:2,i)
+   }
+  }
+ }
+ seed=old
+}
+function sapColors(rank,day=false){
+ if(rank===3)return ['#162037','#173839','#296044','#5a873e','#a5ad36','#e3bc40','#ffe576','#ffffcb']
+ if(rank===2)return ['#091e2b','#0b3942','#105348','#147956','#2a9f5c','#60ca70','#a3e674','#e4ffa5']
+ return day?['#0a2929','#0e4339','#1f6545','#348c4b','#66b646','#95d759','#d3f280','#fcffd7']:['#091e2d','#10343a','#124a44','#176449','#2d8551','#4ea951','#8aca55','#d0f579']
+}
+function amberLeaf(x,y,u,v,w,p,k=3){
+ let a=u-x,b=v-y,d=hypot(a,b)||1,n=b/d*w,h=-a/d*w
+ let q=x+a*.43,r=y+b*.43
+ ingot([x,y,q+n*1.26,r+h*1.26,u,v+1,q-n*1.15,r-h*1.15],p[0])
+ ingot([x,y,q+n,r+h,u,v,q-n,r-h],p[k])
+ let s=h<0?1:-1
+ ingot([x,y,q+n*s,r+h*s,u,v],p[k+1])
+ line(x,y,u,v,p[k+2]);line(q+n*s,r+h*s,q+n*s+a*.19,r+h*s+b*.19,p[k+3])
+}
+function canopySprig(x,y,s,theta,p,k=3){
+ let dx=cos(theta),dy=sin(theta)
+ for(let i=0;i<3;i++){
+  let a=x+dx*i*s*.26,b=y+dy*i*s*.26
+  for(let j of [-1,1]){
+   let t=theta+j*(1.14-i*.19),r=(.76-i*.078)*s
+   amberLeaf(a,b,a+cos(t)*r,b+sin(t)*r,r*.27,p,k)
+  }
+ }
+ amberLeaf(x+s*.55*dx,y+s*.55*dy,x+dx*s*1.29,y+dy*s*1.29,s*.19,p,min(4,k+1))
+}
+function cambium(rank){
+ return rank===3?['#140f25','#2c1b31','#503039','#764234','#ad6838','#e9a849','#ffe289']:rank===2?['#111826','#201e32','#412337','#6d3935','#a15832','#d38c44','#f6c075']:['#131927','#282131','#482939','#723b3a','#9c5541','#ce8557','#ffc87b']
+}
+function heartPaths(w,top,m){
+ let x=w*.54+(m>=10?22:0),y=201
+ return [
+ [w+59,345,w+5,332,w-13,280,x+4,y+20],
+ [13,358,49,292,13,248,x-5,y+20],
+ [w+113,257,w+42,234,w+35,264,x+9,y+6],
+ [x+2,y-17,w-15,116,w+28,135+top,w+111,110+top],
+ [x-3,y-17,13,129,49,121,68,61],
+ [x,y-19,w*.9,145,w+4,116,w+27,79]]
+}
+function cambiumVein(a,n,r=1){
+ let lineArt=[]
+ for(let i=0;i<=32;i++)lineArt.push(...curve(a,i/32))
+ let warm=n===3
+ path(lineArt,'#1e1629',r+1);path(lineArt,warm?'#a25328':'#185a45',r)
+ path(lineArt,warm?'#ffcc53':n===2?'#61e9a1':'#58b867')
+ for(let t of [.21,.39,.67,.87]){
+  let [x,y]=curve(a,t),[u,v]=curve(a,t+.06)
+  path([x,y,round(x+(u-x)*.6+(v-y)*.42),round(y+(v-y)*.6-(u-x)*.42),u,v],warm?'#ec9c34':'#32865b')
+ }
+}
+function ancientFrame(n,w,top,m){
+ let p=sapColors(n),b=cambium(n),x=w*.54+(m>=10?22:0)
+ // A low fork curls back upwards into the canopy. A second rib reaches across the rear root.
+ oakRibbon([[w*.59,176,11],[w-4,143,14],[w+46,153,10],[w+84,146,7],[w+92,131,3],[w+119,119,0]],b,1)
+ oakRibbon([[w+37,151,6],[w+55,172,4],[w+79,178,2],[w+97,166,0]],b,2)
+ for(let [a,d,r,t] of [[w+56,152,17,.73],[w+83,145,18,.28],[w+97,128,13,-.6],[w+78,177,11,.06]])canopySprig(a,d,r,t,p,2)
+ let strands=heartPaths(w,top,m)
+ if(n>=2){
+  oakRibbon([[10,352,16],[15,285,22],[47,244,15],[w*.88,216,9],[w-6,191,4],[w-14,166,0]],b,1)
+  oakRibbon([[w*.48,214,5],[w-21,247,18],[w+19,260,12],[w+67,247,8],[w+100,229,4],[w+123,224,0]],b,1)
+  oakRibbon([[w*.3,240,7],[w*.64,269,14],[w*.66,302,10],[w+10,325,8],[w+18,342,0]],b,1)
+  oakRibbon([[x-2,194,8],[x-29,171,11],[x-23,144,9],[x+5,111,4],[x-7,87,1]],b,1)
+  if(n===3){
+   oakRibbon([[w*.3,229,4],[x,265,17],[w*.75,295,15],[w+14,308,8],[w+48,302,5],[w+68,286,0]],b,1)
+   oakRibbon([[w*.55,191,12],[w*.95,152,14],[w+52,132,13],[w+105,133,10],[w+153,117,5],[w+171,87,0]],b,1)
+  }
+ }
+ for(let j of n===1?[1,3]:[0,1,2,3,4,5]){
+  if(m>=10&&j<3)continue
+  cambiumVein(strands[j],n,n===1?0:1)
+ }
+ for(let j=0;j<n*3;j++){
+  let u=j*37%115,v=128+sin(j*1.8)*12+top
+  canopySprig(w+u,v,9+j%7,.2+sin(j),p,j%2+2)
+ }
+ if(n<2)return
+ // Two braided living ribs grow around a recess, with the crystal set below the lip.
+ for(let s of [-1,1]){
+  oakRibbon([[x+s*2,250,2],[x+s*9,228,8],[x+s*23,208,10],[x+s*22,184,7],[x+s*9,156,1]],b,1)
+  oakRibbon([[x+s*30,177,0],[x+s*20,186,3],[x+s*15,207,5],[x-s*5,232,4],[x-s*14,247,0]],b,2)
+  canopySprig(x+s*16,217,13,s>0?.61:2.55,p,3)
+ }
+ oval(x,202,16,22,b[0])
+ for(let j=0;j<4;j++){
+  let r=17-j*2
+  ingot([x,170+j*4,x+r*.42,184,x+r,200,x+r*.79,212,x,228-j*3,x-r*.79,212,x-r,200,x-r*.42,184],[b[1],b[4],b[2],b[0]][j])
+ }
+}
+function dayBoughs(n,m){
+ if(!n)return
+ let p=sapColors(n,true),b=cambium(n)
+ for(let s of [-1,1]){
+  c.save()
+  if(s<0){c.translate(640,0);c.scale(-1,1)}
+  if(m<15){
+   oakRibbon([[324,360,18],[284,291,16],[270,232,13],[242,176,8],[207,150,0]],b,1)
+   cambiumVein([313,340,257,244,285,195,213,151],n)
+  }
+  if(n>1){
+   oakRibbon([[296,279,12],[262,254,9],[195,235,8],[136,214,5],[107,181,0]],b,1)
+   cambiumVein([301,287,268,235,148,242,109,189],n)
+   oakRibbon([[252,201,9],[241,147,7],[206,118,6],[136,111,0]],b,1)
+   cambiumVein([249,184,236,116,188,130,144,108],n,0)
+   for(let i=0;i<4;i++)canopySprig(172+i*13,231+i*3,13-i,2.7-i*.9,p,3)
+  }
+  canopySprig(218,149,20,-1.8,p,3)
+  c.restore()
+ }
+ cambiumVein([320,302,363,218,276,177,325,50],n)
+ if(n===3){
+  for(let s of [-1,1])oakRibbon([[318,181,3],[320+s*11,162,6],[320+s*10,136,4],[320+s*4,121,1]],b,1)
+  oval(320,169,10,16,b[0])
+ }
+}
+function forestTier(i){return min(3,floor(run.counts[i]/10))}
+function leafWake(k){
+ if(run.counts[3]>=10)(run.woodland.sapFx??={})[k]=timer
+}
+function crystalSeed(x,y,h,gold,beat){
+ let p=gold?['#783724','#d57c25','#fdbc34','#ffe276','#fffec6']:['#0d4f48','#0e9175','#33d893','#99ffc3','#eefff9']
+ let r=round(h*.55)
+ for(let j=3;j;j--)oval(x,y,r+j*2,h+j*2,gold?'#ffb62723':'#43ffae23')
+ ingot([x,y-h,x+r,y-1,x+r-2,y+h*.57,x,y+h,x-r+1,y+h*.5,x-r,y-1],p[1])
+ ingot([x,y-h,x,y,x-r,y-1],p[3])
+ ingot([x,y-h,x+r,y-1,x,y+2],p[2])
+ ingot([x,y+h,x-r,y-1,x,y+1],p[0])
+ ingot([x,y+h,x+r,y-1,x+1,y],p[3])
+ let s=round(2+beat*3)
+ ingot([x,y-h*.78,x+s,y+1,x,y+h*.72,x-s,y+1],p[4])
+ line(x-r*.63,y-1,x+r*.58,y-1,p[4])
+}
+function wildAir(n,day){
+ if(!n)return
+ if(!day)for(let j=0;j<12*n;j++){
+  let x=152+(j*137)%477,y= j%2?303+sin(j*11)*29:81+sin(j*7.8)*18
+  if(n===3&&j>=24)y=188+sin(j*7.8)*55
+  let t=(T*.119+j*.74)%1,drift=sin(T*1.5+j*3)
+  if(t<.7){
+   x+=18*t+sin(t*pi*2)*5;y-=16*t+2*drift
+   let k=sin(t*pi/.7)
+   if(j%4===1)amberLeaf(x,y,x+3*drift+1,y-k*3,1,sapColors(1),2)
+   else{
+    if(k>.7)dot(x,y,2,'#a2ee7521')
+    dot(x,y,0,k>.9?'#e6ff98':k>.54?'#97cc64':'#5e925b')
+   }
+  }
+ }
+ for(let j=0;j<n*6;j++){
+  let x=day?j*99%640:115+j*89%525,y=day?241+sin(j)*18:346+sin(j*7)*11
+  let s=sin(T*1.7+j*2.4)
+  for(let k=-1;k<2;k++)line(x,y,x+3*k+2*s,y-4-abs(s)*4,k===1?'#87b750':'#397754')
+ }
+ for(let i=0;i<n*7;i++){
+  let u=day?180+i*127%440:125+i*91%515
+  let t=(T*.14+i*.713)%1,x=u+sin(t*pi*2+i)*6,y=(day?224: i%2?51:345)+cos(i*4)*10-22*t
+  if(t>.16&&t<.87){
+   dot(x,y,1,'#94ff5b33');dot(x,y,0,t>.33&&t<.64?'#efffa2':'#96dc67')
+  }
+ }
+}
+function crownBreeze(n,day=false){
+ if(!n)return
+ let p=sapColors(n,day)
+ for(let i=0;i<n*3;i++){
+  let [x,y]=day?[[36,92],[117,200],[179,55],[304,59],[461,53],[523,97],[616,176],[197,235],[442,236]][i]:[37+i*79%320,107-(37+i*79%320)*.18+sin(i*3)*13]
+  let a=T*.85+i*13,d=sin(a)*.14+sin(2*a)*.045
+  canopySprig(x,y,9+i%5,.75+sin(i*8)*1.12+d,p,3)
+ }
+ for(let i=0;i<n*6;i++){
+  let t=(i*.641+T*(.15+.023*(i%3)))%1
+  let u=day?50+(i*193)%550:45+i*137%320
+  let x=u+t*21+sin(i+t*10)*10,y=(day?62:95-u*.13)+t*(65+22*(i%4))
+  let a=i+t*12
+  if(i%3===1){
+   if(t>.05&&t<.85)amberLeaf(x,y,x+6*cos(a),y+3*sin(a)+1,1.6,p,3)
+  }else if(t>.16&&t<.79){
+   let k=n===3?'#fff29c':'#acf9ac'
+   oval(x,y,2,2,n===3?'#ffc63229':'#9fff6430')
+   dot(x,y,0,k)
+   if(sin(i*12+T*3)>.91){box(x-1,y,3,1,k);box(x,y-2,1,5,k)}
+  }
+ }
+}
+function forestCrownMotion(){
+ let f=forestTier(0),n=forestTier(3)
+ wildAir(f,true);crownBreeze(n,true)
+ if(n===3)crystalSeed(320,169,11+round(sin(T*2)),true,.5+.5*sin(T*2))
+ if(n>0){
+  for(let a of [[320,302,363,218,276,177,325,50],[301,287,268,235,148,242,109,189],[339,287,372,235,492,242,531,189]].slice(0,n<2?1:3)){
+   let t=T*.4%1,[x,y]=curve(a,t),[u,v]=curve(a,min(1,t+.016))
+   line(x,y,u,v,n===3?'#fffba6':'#96ffc6')
+  }
+ }
+}
+function woodPulse(w,n,top){
+ const g=run.woodland,now=mode==='night'?timer:0
+ let until=(g.flush||6)-now
+ let a=n===3&&now>0&&!finish?(until<.44?.44-until:until>5.64?6.44-until:-1):-1
+ let force=a<0?0:sin(pi*a/.8),burst=a<.44?0:sin((a-.44)*pi/.36)
+ let u=w*.54+(run.counts[1]>=10?22:0),v=201,p=sapColors(n),gold=n===3,bright=gold?'#fff795':'#9dffe2'
+ let twitch=(k,len)=>{let d=now-(g.sapFx?.[k]??-5);return d>=0&&d<len?sin(pi*d/len):0}
+ let root=max(twitch('wood',.33),burst),leaf=twitch('leaf',.26)
+ if(force>0){
+  let pulse=clamp((a-.2)/.35,0,1)
+  for(let i=1;i<=4;i++)oval(u,v,(15+i*9)*force,(24+i*10)*force,'#ffbd360e')
+  for(let j=0;j<17;j++){
+   let t=j*2.39+2*a,r=(1-pulse)*(25+j%5*7)+10+burst*32
+   let x=u+cos(t)*r,y=v+sin(t)*r*1.17
+   line(x,y,x+sin(t)*3,y-cos(t)*4,'#ffb93d');dot(x,y,0,'#fffbc0')
+  }
+ }
+ for(let [i,route] of heartPaths(w,top,run.counts[1]).entries()){
+  if(n===1&&i!==1&&i!==3||i<3&&run.counts[1]>=10)continue
+  let t=(T*.42+.384*i)%1
+  if(a>=0)t=i<3?clamp(a/.33,0,1):clamp((a-.29)/.2,0,1)
+  if(t===0||t===1)continue
+  let [x,y]=curve(route,t)
+  if(force>.03){
+   let previous=curve(route,0)
+   for(let h=1;h<=12;h++){
+    let pos=curve(route,h/12*t)
+    line(...previous,...pos,'#ffb22723',3)
+    line(...previous,...pos,'#ffd85154',1)
+    previous=pos
+   }
+   dot(x,y,2,'#ffdd8099')
+  }
+  for(let j=1;j<=5;j++){
+   let [b,d]=curve(route,max(0,t-j*.014))
+   line(x,y,b,d,j<3?bright:p[5],force>.2&&j<3?1:0)
+   x=b;y=d
+  }
+ }
+ if(n>1){
+  let beat=.5+.5*sin(T*2.8)
+  let h=round((gold?17:13)+beat+force*4-7*burst)
+  crystalSeed(u,v,h,gold,beat+force)
+  for(let side of [-1,1]){
+   let q=side*(15+beat*1.2+force*3)
+   amberLeaf(u+side*3,222,u+q*1.5,196-5*burst,4,p,3)
+   amberLeaf(u+side*8,226,u+q*2,213-7*burst,5,p,2)
+  }
+  if(a>.38)for(let j=0;j<18;j++){
+   let s=(a-.38)*2.35,b=j*2.4
+   line(u+cos(b)*s*46,v+sin(b)*s*52,u+cos(b)*s*50,v+sin(b)*s*57,bright)
+  }
+ }
+ // Wood, returning crescents and needles have distinct silhouettes.
+ if(learned('wood')){
+  let big=learned('giantRoot')
+  for(let j=0;j<(big?1:n+1);j++){
+   let x=w-7+j*15,y=284+j*11,r=(big?57:31-j*3)*(1+.28*root)
+   let b=x+r*.92,d=y-r*(big?.7:.48),h=big?14:8
+   for(let [k,t] of [['#22152b',1.25],['#673440',1.05],['#984835',.8],['#c87a40',.5],[gold?'#ffda77':'#eeb161',.21]]){
+    let u=x+.4*r,v=y-.22*r,q=x+.72*r,l=y-.45*r
+    ingot([x-h,y+h*t,u,v+h*t,q,l+h*t*.65,b,d-5,q,l-h*t*.54,u,v-h*t*.9,x-h,y-h*t*.6],k)
+   }
+   path([x,y-1,x+r*.38,y-r*.2,x+r*.71,y-r*.45,b,d-5],root>.53?bright:gold?'#ffe771':'#f5be7b')
+   for(let i=0;i<3;i++)amberLeaf(x-8+i*4,y+6,x-11+i*9,y-4-i*2,3,p,2)
+  }
+ }
+ let pine=learned('pine'),moonBlade=learned('crescent')
+ if(learned('canopy')){
+  if(leaf>.1){
+   let fx=g.sapFx.emitX,fy=g.sapFx.emitY
+   if(fx!=null){
+    for(let j=0;j<5;j++){
+     let t=j*2.51,d=5+leaf*13
+     line(fx+cos(t)*d,fy+sin(t)*d,fx+cos(t)*d*.6,fy+sin(t)*d*.6,p[6])
+    }
+   }
+  }
+  for(let j=0;j<(moonBlade?1:n+2);j++){
+   let x=21+j*33,y=109-j*6+sin(T*2+j)*1.4
+   let l=20+3*n+8*burst+sin(j*4)*6
+   if(moonBlade){
+    let xx=91+leaf*6
+    for(let k=0;k<3;k++)ingot([xx-29,90+k*2,xx-2,102+k*2,xx+17,100+k*3,xx+40,87,xx+18,112+k,xx+4,116+k,xx-11,113+k],p[2+k*2])
+    path([xx-25,94,xx-4,109,xx+16,108,xx+35,94],p[7])
+   }else if(pine){
+    for(let i=-5;i<6;i++){
+     let b=.84+i*.13+.19*leaf,d=l*(.64+.32*cos(i*2.2))
+     line(x,y,x+cos(b)*d,y+sin(b)*d,p[1],1);line(x,y,x+cos(b)*d,y+sin(b)*d,p[4+i%2+1])
+    }
+   }else{
+    for(let i of [-1,1,0]){
+     let b=1.12+i*.61+sin(T*1.65+j)*.08+sin(j*6.9)*.5-.65*leaf+burst*i*.29
+     let len=l*(i?.74:1);amberLeaf(x,y,x+cos(b)*len,y+sin(b)*len,4+n*.68,p,i?2:4)
+    }
+   }
+  }
+ }
+ if(burst>0)for(let i=0;i<22;i++){
+  let t=(a-.44)/.36,b=i*.57,x=22+i*6+cos(b)*t*31,y=91+t*(33+sin(b)*28)
+  amberLeaf(x,y,x+cos(b)*9,y+sin(b)*7,2,p,4)
+ }
+ if(learned('fungus')){
+  let e=twitch('caps',.43)
+  for(let j=0;j<3;j++){
+   let x=w+1+j*14,y=243+sin(j*4)*8,h=round(15-j*3+2*sin(T*2+j)-3*e)
+   line(x,y,x-2,y-h,'#1a1230',3);line(x+1,y,x-1,y-h,'#bc84bc',1)
+   for(let [dx,dy,r,k] of [[0,0,13,'#200f35'],[0,0,12,'#ace9ff'],[0,-2,12,'#673381'],[-1,-4,10,'#af4dbe'],[-3,-6,6,'#e18bff']])oval(x+dx,y-h+dy,r-j,r*.43,k)
+   for(let k=-2;k<=2;k++){
+    line(x+k*4,y-h,x+k*2,y-h+4,'#58215a')
+    box(x+4*k,y-h-6+abs(k)*1.4,2,1,'#fff4ce')
+   }
+   amberLeaf(x-2,y+3,x-9,y-6,3,p,2)
+   if(learned('caps')){
+    oval(x+6,y-h-2,5,4,'#81f0ed');oval(x+7,y-h-2,3,3,'#371842')
+    if(e)dot(x+10+e*10,y-h-4-e*7,1,'#abffdc')
+   }
+   for(let k=0;k<4;k++){let t=(T*.48+j*.21+k*.25)%1;dot(x+sin(t*8+k)*9,y-h-t*24,0,'#ffaafd')}
+  }
+ }
+ if(learned('resin')){
+  let e=twitch('resin',.31)
+  for(let i=0;i<3;i++){
+   let x=w-22+i*5+(run.counts[1]>=10?22:0),y=166+i*16,h=round(12-i*2-e*3)
+   for(let d of [-1,1])amberLeaf(x,y-11,x+d*10,y+9,4,p,1)
+   for(let [r,k] of [[0,'#3d1b24'],[2,'#a0451c'],[3,'#f88514'],[5,'#ffda45']])oval(x-r*.46,y+r*.44,8-r,max(1,h-r),k)
+   box(x-4,y-3,2,3,'#fffbbf')
+   if(e)line(x+6,y,x+e*15,y-4*e,'#ffbe38')
+   let t=(T*.46+i*.61)%1
+   if(t<.6){dot(x-1,y+h+t*9,1,'#bd611b');dot(x-1,y+h+t*9,0,'#ffdf75')}
+  }
+ }
+ if(learned('bombard')){
+  let age=now-(g.sapFx?.bombard??-2)
+  for(let i=0;i<4;i++){
+   let x=w+82+i*26,y=101+top-i*5
+   let t=clamp((age-i*.025)*3.2,0,1),b=y+28+7*sin(i*8)+2*sin(T*2+i)
+   line(x,y,x+2,b,p[1],1);line(x+1,y,x+3,b,p[5])
+   if(t<1)b+=t*t*21
+   let d=t<1?1-t:clamp((age-.35)*1.45,.1,1),r=round((i%2?7:9)*d)
+   if(r<2)continue
+   oval(x+2,b,r+1,r+2,'#261831')
+   let hue=learned('colors')?i:learned('nut')?4:0
+   let colors=[['#711d40','#c53139','#ff7333'],['#482253','#8e3a9b','#f37bc6'],['#963926','#f4831f','#ffd94d'],['#153963','#168caa','#55ded0'],['#54242a','#925339','#dc9352']][hue]
+   for(let k=0;k<3;k++)oval(x+2-k,b+1-k*2,max(0,r-k*2),max(0,r-k*2),colors[k])
+   box(x-r*.39,b-r*.59,2,2,'#fff4c1')
+   if(d>.5)for(let k of [-1,1])amberLeaf(x+1,b-r+2,x+k*9,b-r-4,3,p,3)
+   if(learned('cluster'))for(let j=0;j<3;j++)dot(x+j*4-3,b+2,1,'#ffda50')
+  }
+ }
+ if(learned('vine')){
+  let e=twitch('vine',.65)
+  for(let i=0;i<3;i++){
+   let x=w+7+i*21,y=134+top
+   for(let j=1;j<=16;j++){
+    let b=1.19+sin(j*.38+T*1.6+i)*.76-.84*e+sin(i*3.9)*.31
+    let h=x+cos(b)*3.4,u=y+sin(b)*(i===2?4:3)
+    line(x,y,h,u,p[0],2);line(x,y,h,u,p[3],1);line(x,y-1,h,u-1,p[5])
+    if(j%4===0)amberLeaf(h,u,h+6,u-8,3,p,3)
+    x=h;y=u
+   }
+   for(let j of [-1,1])amberLeaf(x,y,x+15,y+j*(9-8*e),4,p,4)
+  }
+ }
+ if(n>=2)for(let j=0;j<(n===3?8:4);j++){
+  let x=135+(j*37)%164,y=311+sin(j*2.4)*17,t=(T*.21+j*.716)%1
+  if(t>.64)continue
+  let b=sin(t/.64*pi),h=b*(7+j%3*4)
+  oval(x,y,5*b,2*b,'#071f2166')
+  line(x,y,x+1,y-h,p[3])
+  for(let s of [-1,1])amberLeaf(x,y-h*.26,x+s*h*.53,y-h*.72,1.8,p,3)
+  if(b>.73){
+   for(let k=0;k<5;k++)dot(x+1+cos(k*1.26)*2.4*b,y-h+sin(k*1.26)*2.4*b,0,p[6])
+   dot(x+1,y-h,0,p[7])
+  }
+ }
+ crownBreeze(n)
+}
+
 function awakeningArt(){
- let r=run,[f,m,,g]=r.counts,w=82+r.shown*2
- if(f>=10)layer('wild'+floor(f/10),()=>{
- for(let y of [42,365])for(let j=0;j<(f>=30?39:f>=20?26:10);j++){
- let x=90+R()*549,v=y+R()*18,s=7+R()*(f>=20?14:8)
- box(x-2,v-14,5,15,B);tuft(x,v-16,s,f>=30?moss:moon)
- }})
- if(g>=10){
- for(let j=0;j<floor(g*.7);j++){
- let x=j*17%min(w+100,258),y=39+sin(j*3)*12
- vine(x,y,16+9*sin(T+j)+g*.49,moss);blossom(x,y+21+g*.49+9*sin(T+j),j,1)
- }
- if(g>=20)for(let i=0;i<21;i++){let x=w+sin(i)*10+max(0,i-11)*4;blossom(x,92+i*12,i,g>=30?1.4:.75)}
- }
+ let n=forestTier(3),f=forestTier(0),l=min(19,run.shown)
+ wildAir(f,false)
+ if(n)woodPulse(82+2*l,n,round((l-1)/2))
  oakLights()
 }
+// Public build only. Consent applies to new playthroughs, never to older saves.
+const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
+const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
+const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
+function statsSetting(){
+ if(!liveStats)return 'off'
+ try{return localStorage.getItem(statsKey)||''}catch{return 'off'}
+}
+const sharing=()=>statsSetting()==='on'
+let statsNext=null,statsBack='',sendingStats=new Map()
+function statsAsk(next=null){
+ statsNext=next;statsBack=dialog
+ pauseChoice('statistics')
+}
+function statsChoose(yes){
+ const next=statsNext
+ statsNext=null
+ try{
+  localStorage.setItem(statsKey,yes?'on':'off')
+  if(!yes)clearStats()
+ }catch{note('未能保存设置，默认不分享')}
+ pauseChoice(statsBack)
+ if(next)next()
+}
+function statsPanel(){
+ tile(132,77,376,206,'#102a2afa','#89af83')
+ txt('匿名对局统计',320,105,16,G)
+ txt('愿意分享新对局的进度，帮助调整游戏平衡吗？',320,135,12,W)
+ txt('发送随机浏览器与对局编号、难度、敌人、夜数、时长、',320,160,10,'#c4d9c2')
+ txt('击杀、流派、根系、觉醒、果实和胜负，仅作者可查看。',320,176,10,'#c4d9c2')
+ txt('不影响游玩。可在首页或暂停菜单关闭，已发送记录保留。',320,202,10,'#acd9b2')
+ tap(183,231,125,'不分享',()=>statsChoose(false),W)
+ tap(332,231,125,'同意分享',()=>statsChoose(true),W)
+}
+function statsButton(x,y){
+ if(liveStats)tap(x,y,92,'匿名统计'+(statsSetting()?(sharing()?' · 开':' · 关'):''),()=>statsAsk())
+}
+function clearStats(){
+ for(let a of sendingStats.values())a.abort()
+ sendingStats.clear()
+ try{localStorage.removeItem(outboxKey)}catch{}
+}
+function boxStats(){
+ const state=JSON.parse(localStorage.getItem(outboxKey)||'null')
+ return state||{player:crypto.randomUUID(),rows:[]}
+}
+function writeStats(state){
+ state.rows=state.rows.slice(0,18)
+ localStorage.setItem(outboxKey,JSON.stringify(state))
+}
+function initReport(r,id){
+ if(!sharing()||id||r.report)return
+ try{
+  const b=boxStats()
+  r.report={id:crypto.randomUUID(),owner:b.player,pick:Array(9).fill(0),cut:Array(9).fill(0)}
+  writeStats(b)
+ }catch{}
+}
+function postStats(b,row){
+ if(!sharing())return
+ row.rev=(b.rows.find(o=>o.id===row.id)?.rev||0)+1
+ row.pending=true
+ b.rows=[row,...b.rows.filter(o=>o.id!==row.id&&(o.pending||!['won','lost','quit'].includes(o.s)))]
+ writeStats(b)
+ flushStats()
+}
+function flushStats(){
+ if(!sharing())return
+ try{
+  for(const row of boxStats().rows){
+   if(!row.pending||sendingStats.size>=3||sendingStats.has(row.id))continue
+   const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),12000)
+   sendingStats.set(row.id,ctl)
+   const {pending,...payload}=row
+   fetch(statsURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+    credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',keepalive:true,signal:ctl.signal})
+   .then(resp=>{
+    if(!sharing()||!(resp.status===204||[400,413].includes(resp.status)))return
+    const b=boxStats(),old=b.rows.find(o=>o.id===row.id)
+    if(old?.rev===row.rev&&b.player===row.player){
+     old.pending=false
+     if(['won','lost','quit'].includes(old.s))b.rows=b.rows.filter(o=>o.id!==old.id)
+     writeStats(b)
+    }
+   }).catch(()=>{}).finally(()=>{
+    clearTimeout(timeout)
+    if(sendingStats.get(row.id)!==ctl)return
+    sendingStats.delete(row.id)
+    try{if(sharing()&&boxStats().rows.some(o=>o.id===row.id&&o.rev>row.rev))flushStats()}catch{}
+   })
+  }
+ }catch{}
+}
+function recordRun(s){
+ const r=run,m=r?.report
+ if(!sharing()||!m?.owner||r.intro||m.closed)return
+ try{
+  const b=boxStats()
+  if(b.player!==m.owner)return
+  const clean=x=>String(x||'').replace(/[^\u3400-\u9fffA-Za-z0-9 ·•Ⅰ-Ⅹ（）、＋+\/／\-：()【】]/gu,'').trim().slice(0,70)
+  postStats(b,{v:1,id:m.id,player:b.player,d:r.difficulty,f:r.faction,
+   n:max(1,r.night-(mode==='day'?1:0)),s,t:floor(r.elapsed||0),k:r.kills,
+   c:[0,1,3].map(i=>r.counts[i]||0),perks:everyRoot().filter(o=>o.used).map(o=>clean(title(o))).filter(Boolean).slice(0,150),
+   awards:(r.history||[]).map(a=>clean(a.name)).filter(Boolean).slice(0,30),pick:m.pick,cut:m.cut})
+  if(['won','lost','quit'].includes(s))m.closed=true
+ }catch{}
+}
+function closeReplaced(id){
+ if(!id||!sharing())return
+ try{
+  const b=boxStats(),row=b.rows.find(o=>o.id===id)
+  if(row&&['open','saved'].includes(row.s))postStats(b,{...row,s:'quit'})
+ }catch{}
+}
+function captureProgress(){
+ if(run?.report&&!run.intro&&(phaseName[mode]||mode==='night'))recordRun(mode==='night'?'open':'saved')
+}
+window.addEventListener('storage',e=>{if((!e.key||e.key===statsKey)&&!sharing())clearStats()})
+window.addEventListener('online',flushStats)
+window.addEventListener('pagehide',captureProgress)
+document.addEventListener('visibilitychange',()=>document.hidden?captureProgress():flushStats())
+setInterval(flushStats,30000)
+flushStats()
+
+
 function menu(){
 woods(true);wind()
 txt('The Forest',107,46,25,G);txt('繁茂共生',107,93,11,'#94edb5');txt('种子 '+meta.coin+'     最佳纪录 '+meta.best+' 夜',95,73,11)
 ;[[144,139],[103,261],[352,191],[247,273]].forEach(([x,y],i)=>{resident(i,x,y);let a=hit(x-52,y-34,104,74,()=>{difficultyOpen=false;page21=0;pin21=-1;asking21=false;group=i});txt(groups[i],x,y+29,a?13:10,a?G:W)})
 difficultyPicker()
+if(!difficultyOpen)statsButton(13,326)
 if(checkpoint&&!difficultyOpen){
  tile(432,194,188,53,'#102729ed','#799579')
  txt(stageLine(checkpoint.data,checkpoint.phase),526,208,10)
@@ -2578,6 +3361,7 @@ function openingPanel(){
 }
 function beginInvasion(){
  run.intro=false;held=false
+ initReport(run);recordRun('open')
  if(run.faction===4)for(let i=0;i<3;i++)dropEgg(true,i)
 }
 // Each roster uses slots 0..2 for troops, 3+ for the five-night encounters.
@@ -3877,7 +4661,7 @@ cv.oncontextmenu=e=>{
  if(mode==='day'){e.preventDefault();watering=null;orchardTool=''}
 }
 cv.onlostpointercapture=e=>{if(volumeDrag===e.pointerId)finishVolume();if(watering?.id===e.pointerId)watering=null}
-document.onvisibilitychange=()=>{if(document.hidden){watering=null}}
+document.onvisibilitychange=()=>{if(document.hidden){watering=null;captureProgress()}}
 cv.onpointerleave=()=>{inCrown=false;watering=null}
 cv.onpointerenter=pointer
 function pointer(e){inCrown=true;let a=cv.getBoundingClientRect();mx=(e.clientX-a.left)*640/a.width;my=(e.clientY-a.top)*360/a.height}
@@ -4481,6 +5265,7 @@ function removeFruit(i=chosen){
  let r=run,f=r.orchard[i];if(!f)return
  if(!r.daily.removed){r.food+=val('回收');r.daily.removed=true}
  if(!r.daily.ripe&&f.g>=need(f)){r.sun+=val('拾光');r.daily.ripe=true}
+ if(r.report)r.report.cut[f.type]++
  r.discard[i]=f.type;r.orchard[i]=null
  if(i===chosen)chosen=-1
  shine(i,'#d5fa92');beep(1290,.055,'triangle',.052)
@@ -4554,22 +5339,25 @@ if(f.m===4)r.sun+=val('共养')
 r.food+=({1:val('双养'),2:val('巨养')*2,3:val('早养'),5:val('金养')*2})[f.m]||0
 if(!r.daily.picked){r.daily.picked=true;if(val('传果'))adjacent(1)}
 if(f.m&&!r.daily.deer&&val('鹿角')){let low=r.orchard.filter(q=>q&&q!==f).sort((a,b)=>a.g-b.g)[0];if(low)low.g=min(need(low),low.g+2);r.daily.deer=true}
+if(r.report)r.report.pick[f.type]++
 if(f.type!==7)note(f.type===3?'繁育完成':receipt);r.orchard[chosen]=null}
 finishFeeding();f.flash=T;beep(k==='pick'?1150:650+f.q*120,.22);shine(chosen,k==='food'?'#b4ff52':G)
 if(!r.orchard[chosen])chosen=-1
 if(!writeCheckpoint())note('自动保存失败，请手动保存')
 }
-function crown(m=0,slots=capacity()){
+function crown(m=0,slots=capacity(),nature=0,grove=0){
  let trunk=m===30?cableInk:alloyMix(bark,cableInk,clamp((m-14)/21,0,.63))
+ if(nature&&m<15)trunk=cambium(nature)
  function frond(x,y,w,h,z=0){
   let u=abs(320-x)
   if(isForged(u,y,m,312)){for(let n=25*Math.ceil(3*w);n>0;n--)R();vaneCluster(x,y,w,h,.35+z*.86,true)}
-  else spray(x,y,w,h,alloyMix(garden,blueAsh,clamp((m-12-u*.025)*.058,0,.52)),z)
+  else spray(x,y,w,h,alloyMix(nature?sapColors(nature,true):garden,blueAsh,clamp((m-12-u*.025)*.058,0,.52)),z)
  }
 for(let i=0;i<360;i++)box(0,i,640,1,'hsl('+(194-floor(i/10))+' 63% '+(53+floor(i/7))+'%)')
 for(let a=0;a<25;a++){let x=R()*680,y=R()*188;for(let j=0;j<6;j++){let h=R()*12+2;oval(x+j*8,y-h*.5,h*1.6,h*.7,'#fcf9dfaf')}box(x-14,y+4,82,1,'#fffeeeba')}
 for(let j=0;j<3;j++)for(let x=0;x<640;x++)box(x,180+sin(x/48+j)*24+sin(x/17)*9+R()*8+j*22,1,200,['#88c7bd','#66aca0','#408979'][j])
 for(let i=0;i<3;i++)for(let x=0;x<680;x+=23)spray(x,253+sin(x*.02)*14+i*40,33,29,garden,i*.4-1)
+forestRim(grove,true,0)
 for(let z of [-1,1]){
 c.save();if(z===-1){c.translate(640,0);c.scale(-1,1)}
 limb([320,396,295,222,251,114,28,78],34,2,trunk)
@@ -4582,7 +5370,7 @@ for(let i=0;i<7;i++)frond(112+R()*76,33+R()*18,25,17 )
 for(let i=0;i<14;i++)frond(R()*144,180+R()*28,24,16 )
 c.restore()}
 limb([313,365,386,251,246,118,332,46],27,2,trunk)
-crownJoints(m);frond(328,40,31,17);frond(349,47,17,12 )
+dayBoughs(nature,m);crownJoints(m);frond(328,40,31,17);frond(349,47,17,12 )
 for(let x of [54,586]){let k=x<320?1:-1;limb([x+k*70,196,x+k*40,176,x+k*36,165,x,156],5,1,trunk);frond(x,155,19,13);frond(x+k*28,166,14,10 )}
 for(let x of [220,420])frond(x,158,17,13 )
 for(let x of [155,485])frond(x,56,18,12 )
@@ -5102,8 +5890,9 @@ let timer,spawn,total,cd,gunCD,finish,hitTime
 function night(){watering=null;orchardTool='';greenReset();gearReset();until=0;let r=run;en=[];shots=[];flying=[];timer=spawn=cd=gunCD=finish=hitTime=0;r.plan=planNight(r.night,r.difficulty);r.fires=[];finale27=null;r.eggs=[];r.drop=5+random()*4;total=r.plan.count;r.mist=[];r.weather=[];r.chief=null;r.elite=null;r.reinforced=0;r.shield=val('护盾')+(!r.hurt&&r.night>1?12*val('无伤盾'):0)
 r.hurt=r.rescued=false;r.shellUntil=r.lastHit=r.fastUntil=r.critCD=0;r.lastAim=null;r.combo=0;r.baseRate=r.rate
 r.railCD=2.5;r.beam=null
-muster();prepareFoundry();go("night")}
+muster();prepareFoundry();go("night");if(!r.intro)recordRun('open')}
 function end(win){
+ recordRun(win?'won':run.hp<=0?'lost':'quit')
  clearSlot();let r=run;r.win=win;r.done=r.night-(win||mode==='roots'||mode==='plant'?0:1)
  runSkills=null;memo={};r.reward=r.done+floor(r.kills/30)+(win?5:0)+(r.hp<=0?1:0);meta.coin+=r.reward;meta.best=max(meta.best,r.done);save();mode='end';held=paused=false}
 const baseReach=178
@@ -6436,7 +7225,7 @@ function growZone(z,dt){
  if(!z.small&&z.fire<=0&&learned('caps')){
  let a=en.filter(q=>eligibleGreen(q)&&dist(q,z)<z.r*1.55*(1+run.rangeBoost)).sort((a,b)=>dist(a,z)-dist(b,z))
  if(a.length){
- z.fire=.95/run.rate/speed41('fungus')
+ leafWake('caps');z.fire=.95/run.rate/speed41('fungus')
  for(let i=0;i<run.count;i++){let q=a[i%a.length];castBlade(z.x,z.y-9,q.x,q.y-4,6*run.poison*damage41('fungus'),'spore',i)}
  }}
  return z.age<z.life
@@ -6499,7 +7288,7 @@ function poolArt(p){
 const tints=['#ff623a','#75e6ff','#80ed70','#c583ff','#ffdd44','#f7f8ed','#6c5995']
 function launchFruit(x,y,mount=null,ratio=1){
  ratio*=damage41('bombard')
- if(!mount)battleSound('fruit')
+ if(!mount){leafWake('bombard');battleSound('fruit')}
  let g=run.woodland,n=run.count,cluster=learned('cluster')
  let count=cluster?1:mount?1:n
  for(let i=0;i<count;i++){
@@ -6577,6 +7366,7 @@ function fallPod(p,dt){
  detonatePod(p);return false
 }
 function vineStrike(x,y,i){
+ if(!i)leafWake('vine')
  let v={x,y,m:damage41('vine')*(i?.54:1)*(1+.04*val('共击')),age:0,r:68*run.area*(1+val('藤域')/100)}
  run.woodland.vines.push(v)
  if(learned('wall'))cloud(v,51,0,2,'#98c669',true)
@@ -6622,6 +7412,7 @@ function greenStep(dt){
  for(let z of zones)if(growZone(z,dt))run.zones.push(z)
 }
 function castRoot(x,y){
+ leafWake('wood')
  let r=run,g=r.woodland,n=r.count+r.rc,turn=++g.turn
  if(r.awards.green==='wood')for(let i=0;i<8;i++)delayGreen(.16+i*.012,()=>spike(x+cos(i*pi/4)*28*r.area,y+sin(i*pi/4)*22*r.area,i>4?-1:1,.63,.42,'twig'))
  action41('wood',{x,y});cd=.66/(r.rate*r.rs*speed41('wood'));battleSound(learned('drill')?'drill':'root',learned('giantRoot')?.8:1)
@@ -6701,7 +7492,9 @@ function rootMotion(s){
  }
 }
 function shootLeaf(x,y,i,turn){
+ if(!i||learned('pine'))leafWake('leaf')
  let r=run,g=r.woodland,ox=24+((turn*31+i*23)%79),oy=33+((turn*17+i*9)%24)
+ if(g.sapFx){g.sapFx.emitX=ox;g.sapFx.emitY=oy}
  let pine=learned('pine'),big=learned('crescent'),a=i*2.4+turn*.67
  let n=pine?i%r.count:i,u=x+cos(a)*6*Math.sqrt(n),v=y-4+sin(a)*8*Math.sqrt(n)
  if(pine&&learned('fanNeedle'))v+=sin(i*1.8)*19
@@ -6735,6 +7528,7 @@ function attack(x,y){
  if(ready('bombard',4.2)){launchFruit(x,y);if(r.awards.green==='bombard')delayGreen(.39,()=>launchFruit(x+9,y,null,.5))}
  if(ready('vine',2.05))for(let i=0;i<r.count;i++)vineStrike(x+cos(2.4*i)*26*Math.sqrt(i),y+sin(2.4*i)*32*Math.sqrt(i),i)
  if(ready('resin',.54))for(let i=0;i<r.count;i++){
+ if(!i)leafWake('resin')
  let v=y+sin(i*2.4+timer)*16*Math.sqrt(i)
  castBlade(84,clamp(y*.6+54,108,230),x+cos(i*2.4+timer)*12*Math.sqrt(i),v,7*damage41('resin')*(1+.04*val('共击')),'resin',i)
  }
@@ -6785,7 +7579,8 @@ function zoneArt(z){
 function bladeArt(p){
  let {x,y,kind,angle}=p
  let leaf=kind==='leaf'||kind==='shard'
- let color=p.legion?'#78edff':p.toxic||kind==='toxin'?'#e4a5ff':leaf?'#aff05b':kind==='hot'?'#ff8651':'#ffcd82'
+ let sunblade=leaf&&run.counts[3]>=30&&!p.legion&&!p.toxic
+ let color=p.legion?'#78edff':p.toxic||kind==='toxin'?'#e4a5ff':sunblade?'#ffe065':leaf?'#aff05b':kind==='hot'?'#ff8651':'#ffcd82'
  let ax=x,ay=y
  for(let i=p.tail.length-1;i>=0;i--){
  let [u,v]=p.tail[i]
@@ -6793,19 +7588,19 @@ function bladeArt(p){
  }
  c.save();c.translate(round(x),round(y));c.rotate(angle)
  if(p.pine){
- line(-8,0,3,0,p.legion?'#388cc8':'#6fb853',1);line(-7,-1,5,-1,'#efff9d')
+ line(-8,0,3,0,p.legion?'#388cc8':sunblade?'#d5802a':'#6fb853',1);line(-7,-1,5,-1,'#efff9d')
  }else if(p.big){
  let r=p.radius
  for(let j=-floor(r);j<=r;j++){
  let w=Math.sqrt(max(0,1-(j/r)**2)),u=round(1.45*r*w-r*.78)
  box(u-round(w*9),j,round(w*10)+2,1,'#264e33')
- box(u-round(w*7),j,round(w*7),1,p.legion?'#69dcef':'#88d53a');box(u-1,j,2,1,'#eeffad')
+ box(u-round(w*7),j,round(w*7),1,p.legion?'#69dcef':sunblade?'#efb42e':'#88d53a');box(u-1,j,2,1,'#eeffad')
  }
  }else if(kind==='resin'||kind==='spore'){
  bead(0,0,3,3,kind==='spore'?'#8b40b2':'#c87718',kind==='spore'?'#edc5ff':'#ffdd62')
  }else if(leaf){
  let k=p.radius/5;c.scale(k,k)
- let dark=p.legion?'#34446d':p.toxic?'#723985':'#32784b',mid=p.legion?'#81c4d2':p.toxic?'#d46dcc':'#78c439'
+ let dark=p.legion?'#34446d':p.toxic?'#723985':sunblade?'#a66428':'#32784b',mid=p.legion?'#81c4d2':p.toxic?'#d46dcc':sunblade?'#e5b83e':'#78c439'
  for(let j=-7;j<=7;j++){
  let f=(j+7)/14,h=round(3.6*sin(pi*f)**.75),v=round(2-4*f-1.4*sin(f*pi))
  box(j,v-h-1,1,2*h+3,'#18322a')
@@ -6917,7 +7712,7 @@ if(finish>1.27){r.rate=r.baseRate;if(n===30)return end(true);points=r.plan.elite
 function field(){
 let r=run;battleLand();battlefieldDetails()
 if(mode!=='plant')for(let y=42;y<=338;y++){let x=range(y);box(0,y,x,1,'#1017374f');if(y%6<4)box(x,y,1,1,r.rangeBoost?'#8affebc0':'#c2ffc2a0')}
-if(mode==='plant'){for(let p of r.plots)zoneArt({...p,r:matSize(),age:1,life:Infinity});return}
+if(mode==='plant'){awakeningArt();for(let p of r.plots)zoneArt({...p,r:matSize(),age:1,life:Infinity});return}
 else for(let z of r.zones)zoneArt(z)
 for(let p of r.woodland.pools)poolArt(p)
 awakeningArt();drawTech()
@@ -6956,6 +7751,7 @@ if(i===-1){
  let canopy=foundryView('day',capacity(),true)
  if(canopy)c.drawImage(canopy.image,0,0)
  else layer('crown'+capacity(),crown)
+ forestCrownMotion()
 }
 else if(i===0){if(mode==='night'&&run.woodland.jolt>timer)c.translate(0,round(1.3*sin(timer*154)));woods(false,min(19,run.shown));field();let foliage=cache.fieldFront;if(foliage){c.save();c.globalAlpha=.3;c.drawImage(foliage,0,0);c.restore()}}
 else if(run.counts[1]>=30)layer('alloySoil',()=>soil(true));else layer('soil',soil)
@@ -6973,7 +7769,7 @@ if(y>0){
   else tuft(i*41,-7+sin(i)*5,19,moon)
  }
 }
-else for(let i=0;i<19;i++){if(isForged(abs(i*37-320),6,run.counts[1],320))vaneCluster(i*37,6+sin(i)*9,32,20,0);else tuft(i*37,6+sin(i)*9,32,i<10?moss:moon)}
+else for(let i=0;i<19;i++){if(isForged(abs(i*37-320),6,run.counts[1],320))vaneCluster(i*37,6+sin(i)*9,32,20,0);else tuft(i*37,6+sin(i)*9,32,forestTier(3)?sapColors(forestTier(3)):i<10?moss:moon)}
 c.restore()}}
 function summary(){
 if(mode==='end'&&run.win)return victory27()
@@ -6982,7 +7778,7 @@ txt(paused?'暂停':r.win?'三十夜守成':'守夜结束',320,77,18,G)
 txt('难度 '+r.difficulty+'    第 '+r.night+' 夜    巨树 '+r.lv+' 级    击败 '+r.kills,320,105,11)
 txt(r.active.map(i=>clan[i]).join(' · '),320,126,11);Object.keys(r.links).forEach((k,i)=>txt(mix[k],320,147+i*12,10,G))
 txt(paused?'树人 '+buddies.length+'   机械炮台 '+r.guns+(learned('canopy')?'   枝繁叶茂 '+r.green.size+' 项':''):'种子 +'+r.reward,320,paused?216:239,11,G)
-if(paused)drawVolume()
+if(paused){drawVolume();statsButton(274,314)}
 tap(205,paused?269:265,105,paused?'结束并结算':'返回森林',()=>{if(paused)end(false);else mode='menu'})
 tap(330,paused?269:265,105,paused?'继续':'再次守夜',()=>{if(paused)paused=false;else newRun()})}
 let last=0
@@ -7023,7 +7819,7 @@ cv.style.cursor=volumeDrag!==null||overVolume()?'ew-resize':drawOrchardCursor()?
 window.onblur=()=>{finishVolume();watering=null;held=false;dragMap=null;touchMap.clear();if(!finale27&&mode==='night'&&!run.intro&&!travel)paused=true}
 window.onkeydown=e=>{
  if(finale27)return
- if(e.repeat)return
+ if(e.repeat||dialog==='statistics'&&e.key!=='Escape')return
  if(e.key==='Escape'||e.code==='Space')finishVolume()
  if(e.key==='Escape'){
  if(dialog){cancelDialog();return}
