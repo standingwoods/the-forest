@@ -2555,7 +2555,7 @@ const mix={'01':'弓箭手换装加特林机枪','04':'树人受击时反弹伤�
 // Trunk arsenal. Weapon and ammunition upgrades are shared by all matching mounts.
 // Mechanical roots. Weapons keep stable slot ids for the shared mount and fruit systems.
 const gunNames=['加特林机枪','','电锯切割机','','迫击炮','导弹发射器','高能激光炮','树液喷射器']
-const gunInfo=['平行射击，击杀后继续飞行','','跟随指针横向移动，纵向循环切割','','抛射慢速重弹，轰炸密集区域','追踪导弹命中后小范围爆炸，目标死亡时重新锁定','分散锁定高生命目标，蓄能后瞬击','近距离持续喷洒，树液积满时破裂']
+const gunInfo=['平行射击，击杀后继续飞行','','跟随指针横向移动，纵向循环切割','','抛射慢速重弹，优先分散轰炸不同怪群','追踪导弹命中后小范围爆炸，目标死亡时重新锁定','分散锁定高生命目标，蓄能后瞬击','近距离持续喷洒，树液积满时破裂']
 const paints=['#efb549','','#99dccc','','#c3bc75','#ec5552','#6ad0ff','#aade61']
 const ammoIDs=[0,1,2,4,5],ammoNames=['穿透弹','高爆弹','叶绿弹','','弹射弹','分裂弹']
 const ammoInfo=['额外穿透一名敌人，击杀不消耗穿透','命中产生小范围爆炸','子弹跟踪目标，保留实体碰撞','','命中后弹向另一名敌人','命中后分裂成两枚碎片']
@@ -3028,15 +3028,62 @@ function forgeFX(a,b,color,size=1,life=.13,kind='beam'){
  let f=forgeState().fx
  if(f.length<140||kind==='mushroom')f.push({x:a.x,y:a.y,u:b.x,v:b.y,color,size,life,t:life,kind})
 }
-function chooseDense(list,r=60){
- let best,score=-Infinity
- for(let q of list){
-  let v=-q.x*.001
-  for(let e of list)if(abs(q.x-e.x)<r&&(q.x-e.x)**2+(q.y-e.y)**2<r*r)v++
-  if(v>score){best=q;score=v}
+// All shells already in flight count, even when launched on an earlier frame.
+// Only a single volley shares the working arrays. Never track a target after launch.
+function mortarRadius(p){return p.super?98:p.bounce?45.5:p.rapid?39:65}
+function mortarTarget(list,r=65){return mortarPlan(list,r)()}
+function mortarPlan(list,r=65){
+ const live=list.filter(eligibleGreen),n=live.length
+ if(n<2)return ()=>live[0]
+ const scale=run.area*(1+val('炮域')/100),reach2=(r*scale)**2
+ const booked=new Uint16Array(n),incoming=new Float64Array(n)
+ function reserve(x,y,r,d){
+  let radius2=(r*scale)**2
+  for(let i=0;i<n;i++){
+   const e=live[i]
+   if((e.x-x)**2+(e.y-y)**2<radius2){
+    booked[i]++
+    incoming[i]+=d*run.dmg
+   }
+  }
  }
- return best
+ for(let b of buddies)if(b.dashTo?.seed)reserve(b.dashTo.u,b.dashTo.v,42,b.dashTo.power)
+ // Bound the number of candidate aim points in very thick waves. Count every enemy.
+ let candidates=live
+ if(n>64){
+  const cells=new Map(),step=r*scale*.33
+  for(let q of live){
+   let cell=floor(q.y/step)*1024+floor(q.x/step)
+   if(!cells.has(cell))cells.set(cell,q)
+  }
+  candidates=Array.from(cells.values())
+ }
+ const xs=new Float64Array(n),ys=new Float64Array(n),weights=new Float64Array(n)
+ let cursor=0
+ return (dx=0,dy=0)=>{
+  const shells=run.tech.shells
+  while(cursor<shells.length){
+   let p=shells[cursor++]
+   if(p.i===4&&p.left>0)reserve(p.tx,p.ty,mortarRadius(p),p.d)
+  }
+  // Cover new packs first. When all are covered, reinforce likely survivors.
+  const fresh=booked.includes(0),reinforce=!fresh&&live.some((e,i)=>e.hp>incoming[i])
+  let count=0
+  for(let i=0;i<n;i++){
+   if(fresh?booked[i]>0:reinforce&&incoming[i]>=live[i].hp)continue
+   xs[count]=live[i].x;ys[count]=live[i].y;weights[count++]=1/(1+booked[i])
+  }
+  let best,score=-1
+  for(let q of candidates){
+   const x=clamp(q.x+dx,30,639),y=clamp(q.y+dy,42,338)
+   let value=0
+   for(let i=0;i<count;i++)if((xs[i]-x)**2+(ys[i]-y)**2<reach2)value+=weights[i]
+   if(value>score||value===score&&q.x<best.x){best=q;score=value}
+  }
+  return best
+ }
 }
+
 function spawnMortar(g,x,y,d,opts={}){
  const t=opts.super?3:opts.bounce?.38:opts.rapid?.66:1.35
  run.tech.shells.push({i:4,x:g.x,y:g.y,ox:g.x,oy:g.y,tx:clamp(x,30,639),ty:clamp(y,42,338),t,left:t,arc:0,d,...opts})
@@ -3047,7 +3094,7 @@ function launch(g,e,d,offset=0,hot=false){
 }
 function blast(p){
  const {i,d}=p,rocket=i===5,h=hasTech
- let r=rocket?29:p.super?98:p.bounce?45.5:p.rapid?39:65
+ let r=rocket?29:mortarRadius(p)
  let radius=r*run.area*(1+val('炮域')/100)
  if(!p.bounce&&!p.rapid)battleSound('blast')
  for(let q of en)if(eligibleGreen(q)&&dist(p,q)<radius){
@@ -3125,7 +3172,7 @@ function overheat(g,part){
   }else if(hasTech('solarStore')){run.sun++;F.suns++}
  }
  if(part?.i===4&&timer>=part.bonusAt){
-  let q=chooseDense(en.filter(e=>turretCanLock(part,e,turretRange(4))))
+  let range=turretRange(4),q=mortarTarget(en.filter(e=>turretCanLock(part,e,range)))
   if(q){
    let d=powerOf(part);part.bonusAt=timer+4
    spawnMortar(part,q.x,q.y,d,{thermal:true})
@@ -3448,12 +3495,13 @@ function machineLegend(dt,targets){
  let F=forgeState(),guns=run.tech.guns,h=hasTech
  if(h('mSuper')&&timer>=F.rain&&targets.length){
   F.rain=timer+20;let j=0
-  let focus=chooseDense(targets,90)
+  const aimRain=mortarPlan(targets,98)
   for(let part of guns)if(part.i===4){
    part.kick=.17
    for(let k=0;k<run.count;k++){
-    let q=j%3===0?focus:targets[(j*7)%targets.length]
-    spawnMortar(part,q.x-20+sin(j*5)*19,q.y+cos(j*3)*19,powerOf(part)*3.2,{super:true})
+    let dx=-20+sin(j*5)*19,dy=cos(j*3)*19,q=aimRain(dx,dy)
+    if(!q)break
+    spawnMortar(part,q.x+dx,q.y+dy,powerOf(part)*3.2,{super:true})
     j++
    }
   }
@@ -3494,7 +3542,6 @@ function cannonTick(dt,targets){
  }
  const locks=new Map()
  for(let g of guns)if(g.i===6&&g.cd<=0&&g.lock&&turretCanLock(g,g.lock,turretRange(6)))locks.set(g.lock,(locks.get(g.lock)||0)+1)
- let dens
  for(let g of guns){
   let i=g.i,master=run.awards.gun===i,part=F.pairs.get(g)
   if(i===2||g.cd>0||!i&&g.cool&&!h('ventFire'))continue
@@ -3502,10 +3549,10 @@ function cannonTick(dt,targets){
   if(i===6){fireLaser(g,list,d,dt,part,locks);continue}
   if(!list.length){if(!(F.end>timer&&part?.i===5)){g.spin=0;g.wind=0}g.waiting=true;continue}
   const priority=q=>q.x*.5+dist(q,g)*.55-(q.traced>timer?90:0)-(i===5&&h('w511')?q.type*230:0)
-  let e
+  let e,aimMortar
   if(!i&&part?.i===2)e=aim(list,q=>dist(g,q)+q.x*.32+abs(q.y-g.y)*.22)
   else if(!i){list.sort((a,b)=>a.x-b.x||abs(a.y-g.y)-abs(b.y-g.y));e=list[0]}
-  else if(i===4){if(!dens||!list.includes(dens))dens=chooseDense(list);e=dens}
+  else if(i===4){aimMortar=mortarPlan(list);e=aimMortar()}
   else e=aim(list,priority)
   if(!e)continue
   if(g.carried){
@@ -3539,8 +3586,9 @@ function cannonTick(dt,targets){
   if(i===4){
    g.cd=3.2/rate
    for(let j=0;j<count;j++){
-    let x=e.x+(j?sin(j*2.4)*36:0),y=e.y+(j?cos(j*2.4)*36:0)
-    spawnMortar(g,x,y,d)
+    let dx=j?sin(j*2.4)*36:0,dy=j?cos(j*2.4)*36:0
+    let q=j?aimMortar(dx,dy):e
+    spawnMortar(g,q.x+dx,q.y+dy,d)
    }
    if(learned('fruitShell')){launchFruit(e.x,e.y,g);if(learned('shellSalvo')&&g.salvo%2===0)launchFruit(e.x+28,e.y,g)}
    continue
@@ -3555,7 +3603,7 @@ function cannonTick(dt,targets){
 }
 function treeMortar(b){
  if(!b.small||!learned('seedCannon'))return
- let q=chooseDense(en.filter(eligibleGreen)),g=pick(run.tech.guns.filter(g=>g.i===4))
+ let q=mortarTarget(en,42),g=pick(run.tech.guns.filter(g=>g.i===4))
  if(!g||!q)return
  b.x=g.x;b.y=g.y;b.dashTo={x:g.x,y:g.y,u:min(q.x,run.faction===1?fireLine-10:625),v:q.y,t:0,seed:true,power:powerOf(g)*.72}
 }
@@ -10084,7 +10132,7 @@ function syncGrowth(){
  if(n.tech==='unlock')n.desc='展开三种新武器，随机赠送其中一座炮台'
  if(n.tech==='store')n.desc='全部炮台射速 +10%，可选择一种弹药'
  if(n.tech==='arcana')n.desc=arcDesc
- if(n.tech==='W6'||n.tech==='W5')n.desc=weaponPick(+n.tech[1]).desc
+ if(n.tech==='W6'||n.tech==='W5'||n.tech==='W4')n.desc=weaponPick(+n.tech[1]).desc
  if(/^pair[246]$/.test(n.verd))n.desc=greenBook[n.verd].desc
  if(!n.used&&/^L[0-7]:/.test(n.tech))n.desc=gunLevel(+n.tech[1],0).desc
  if(n.used&&!n.freePick)r.counts[growthOwner(n)]++
@@ -11723,7 +11771,9 @@ function giantLanding41(b){
  if(b.shoulder){
   let g=b.shoulder
   g.cd=0
-  for(let q of en.filter(q=>eligibleGreen(q)&&dist(b,q)<195).slice(0,3)){
+  const nearby=en.filter(q=>eligibleGreen(q)&&dist(b,q)<195)
+  for(let target of nearby.slice(0,3)){
+   let q=g.i===4?mortarTarget(nearby):target
    if([3,4,5].includes(g.i))launch(g,q,16*g.dmg*run.gd)
    else bullet(g.x,g.y,q,14*g.dmg*run.gd,{weapon:g.i})
   }
