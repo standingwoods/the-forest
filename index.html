@@ -5496,7 +5496,7 @@ function walkEnemy(e,dt){
  if(e.rush>0)dx*=e.gore?2.55:1.85;if(e.fury>timer)dx*=1.18
  let stop=boss?157:110,ox=e.x,oy=e.y
  if(boss&&e.x>stop&&run.hasAllies&&!(e.brace>0)&&!(e.swingCD>timer)){
-  let v=nearest(e,buddies,q=>living(q)&&!q.jump&&q.x<e.x+9&&dist(q,e)<62)
+  let v=nearest(e,buddies,q=>living(q)&&!q.jump&&q.x<e.x+9&&(q.role===2&&titans.state()?titans.bossTouch(e,q):dist(q,e)<62))
   if(v){
    e.swingCD=timer+2.4;e.swipe=.48
    stormFx('saw',e.x,e.y,54,fronts[f][3],.44)
@@ -5504,7 +5504,7 @@ function walkEnemy(e,dt){
    if(e.hp<=0)return true
   }
  }
- if(b&&(!e.water||b.rooted>timer&&e.x>b.x+20)&&dist(e,b)>contact(b)){
+ if(b&&(!e.water||b.rooted>timer&&e.x>b.x+20)&&(boss&&b.role===2&&titans.state()?!titans.bossTouch(e,b):dist(e,b)>contact(b))){
  let z=min(1,dx/dist(e,b));e.x+=(b.x-e.x)*z;e.y+=(b.y-e.y)*z
  }else if(!b&&e.x>stop){
  e.x-=dx
@@ -9686,7 +9686,7 @@ if(b.dashTo){
  if(j.launch){battleSound('wood',1.2);splash(b,27,13,G,null,'quake');if(learned('launchBurst'))shootSplinters(b,6,4,'chip');if(learned('launchWard')){b.graftWard=15;b.graftUntil=timer+1.6}}
  b.dashTo=null
 }
-if(b.wind>0){b.wind=max(0,b.wind-dt);b.x=100+(b.windX-100)*(b.wind/.63)**2;continue}
+if(b.wind>0){b.wind=max(0,b.wind-dt);b.x=100+(b.windX-100)*(b.wind/.63)**2;if(b.role===2&&titans.state())titans.clearBoss(b);continue}
 let {role,w,lv}=b,g=role===2,bow=role===1,gun=bow&&has('factory')
 b.anim=max(0,b.anim-dt);b.taunt-=dt;b.cd-=dt;b.skill-=dt
 if(g&&titans.state()){titans.giantStep(b,dt);continue}
@@ -14738,6 +14738,26 @@ const titans=(()=>{
  function front(b,y){
   return min(636,range(y),run.faction===1&&!flame(b)?fireLine-9:640)
  }
+ // Match foeArt's ground line and the leading edge of each boss's body.
+ function bossSpot(e){
+  const driver=run.faction===2&&e.last
+  const edge=e.x-(driver?15:[64,69,54,54,70][run.faction])
+  const ideal=edge-26*scale(),x=max(82,ideal)
+  const y=min(326,e.y+(driver?9:45)+min(45,(x-ideal)*.8))
+  return {x,y,edge}
+ }
+ function bossTouch(e,b){
+  const p=bossSpot(e)
+  return b.x>=p.x-16&&abs(b.y-p.y)<60
+ }
+ function clearBoss(b){
+  const e=run.chief
+  if(!e||e.hp<=0||e.flight>0||!living(b))return
+  const p=bossSpot(e)
+  // Slide along the front, allowing passage above or below the sprite.
+  const aside=max(0,e.y-b.y-95,b.y-p.y-45*scale())
+  b.x=min(b.x,p.x+aside*2)
+ }
  function leap(b,goal){
   let best=goal,n=0,list=en.filter(v=>eligibleGreen(v)&&v.x<=front(b,v.y))
   for(let q of list.slice(0,32)){
@@ -14747,8 +14767,10 @@ const titans=(()=>{
   }
   if(got('leapRise'))arcHit(b,48*area(),power()*.55)
   b.leap=timer+6-Number(got('leapReload'))+1.5*Number(learned('jumpMortar'))
-  const y=run.defendTree?b.y:clamp(best.y,65,326)
-  b.leapData={x:b.x,y:b.y,u:run.defendTree?b.x:clamp(best.x-8,108,front(b,y)),v:y}
+  const spot=best.type===3?bossSpot(best):null
+  const y=run.defendTree?b.y:spot?spot.y:clamp(best.y,65,326)
+  const x=spot?spot.x:max(108,best.x-8)
+  b.leapData={x:b.x,y:b.y,u:run.defendTree?b.x:min(x,front(b,y)),v:y}
   beginAction(b,'jump',.85,best)
  }
  function doPose(b,s){
@@ -14758,6 +14780,7 @@ const titans=(()=>{
    let k=clamp((t-.2)/.58,0,1),p=b.leapData
    if(p){
     b.y=p.y+(p.v-p.y)*k;b.x=min(front(b,b.y),p.x+(p.u-p.x)*k)
+    clearBoss(b)
     if(k>=1){fx("debris",b,.43,scale());arcHit(b,66*area(),d*1.85,v=>stunEnemy(v,.48));leapSalvo(b);b.leapData=null;b.air=0
      if(got('leapWave')){
       let n=5+run.count
@@ -14781,7 +14804,7 @@ const titans=(()=>{
   }else if(a.name==='punch'&&t>.48&&!a.hit){
    a.hit=true;b.swings++
    const far=reach()+(got('sweep')?21:10)*area()
-   for(let v of en)if(eligibleGreen(v)&&dist(v,b)<=far+contactRadius(v)&&((v.x-b.x)*b.face>=-10||v===e)){
+   for(let v of en)if(eligibleGreen(v)&&(v.type===3?dist(b,bossSpot(v))<=far-26*scale():dist(v,b)<=far+contactRadius(v))&&((v.x-b.x)*b.face>=-10||v===e)){
     damage(v,d)
     if(got('swing')&&b.swings%3===0)delayGreen(.13,()=>damage(v,d*.5))
     if(v.hp<=0&&got('rush'))b.quick=timer+1.5
@@ -14790,7 +14813,8 @@ const titans=(()=>{
    if(got('sting'))launch(b,'needle',ang,b.max*.012+d*.3,{y:b.y-9})
    if(got('fist')&&b.swings%5===0)launch(b,'wind',ang,d,{y:b.y-9})
    fx('swing',b,.23,far,b.face)
-   if(e)fx('contact',{x:e.x,y:e.y-7},.21,scale(),b.face)
+   if(e?.type===3)fx('contact',{x:bossSpot(e).edge,y:b.y-24*scale()},.21,scale(),b.face)
+   else if(e)fx('contact',{x:e.x,y:e.y-7},.21,scale(),b.face)
    battleSound('giant',1)
   }
   if(t>=1)b.pose=null
@@ -14800,8 +14824,13 @@ const titans=(()=>{
   b.walkWeight=clamp((b.walkWeight||0)+(b.walk?1:-1)*dt*10,0,1)
   b.walk=0
   b.x=min(b.x,front(b,b.y))
+  clearBoss(b)
   const foes=en.filter(eligibleGreen),limit=run.defendTree?guardLine+reach():640
-  const e=nearest(b,foes,v=>v.x<=limit&&v.x<=front(b,v.y))
+  const chief=run.chief,spot=chief&&eligibleGreen(chief)?bossSpot(chief):null
+  const available=spot&&spot.edge<=min(limit,front(b,spot.y))
+  const e=nearest(b,foes,v=>v.type===3?available:v.x<=limit&&v.x<=front(b,v.y)&&
+   (!available||v.x<=spot.x+reach()||abs(v.y-chief.y)>100))
+  const atBoss=e?.type===3&&dist(b,spot)<12+max(0,reach()-37*scale())
   b.mark=e
   if(!b.hasRisen&&got('sunrise')&&foes.length){b.hasRisen=true;arcHit(b,720,power()*.7,null,'pine')}
   if(s.eaten>=15&&run.faction===3){
@@ -14819,7 +14848,8 @@ const titans=(()=>{
    let n=0
    for(let q of foes){
     let gap=dist(q,b),k=min(1,(canControl(q)?185:q.type===3?14:44)*dt/max(.1,gap))
-    q.x+=(b.x-q.x)*k;q.y+=(b.y-q.y)*k
+    // Pull a boss up to the giant's hands, never through the giant.
+    if(q.type!==3||bossSpot(q).x>b.x){q.x+=(b.x-q.x)*k;q.y+=(b.y-q.y)*k}
     if(!canControl(q))damage(q,power()*dt*1.6)
     else if(gap<24*scale()&&eat(q,b))n++
    }
@@ -14860,11 +14890,11 @@ const titans=(()=>{
    }
   }
   if(e&&got('g0')&&timer>=b.leap&&!(b.rooted>timer)){leap(b,e);return}
-  if(timer>=b.slap&&foes.some(q=>dist(q,b)<68*area())){
+  if(timer>=b.slap&&(atBoss||foes.some(q=>dist(q,b)<68*area()))){
    b.slap=timer+4.1/min(2,1+(run.rate*all()-1)*.38)
    beginAction(b,'palm',.76,e);return
   }
-  if(e&&dist(b,e)<reach()+contactRadius(e)&&(!run.defendTree||b.x<=guardLine+1)){
+  if(e&&(e.type===3?atBoss:dist(b,e)<reach()+contactRadius(e))&&(!run.defendTree||b.x<=guardLine+1)){
    if(b.cd<=0){
     let rate=run.rate*all()*awakened()*(1+val('树人攻速')/100+.02*RPG.big)*(b.quick>timer?1.33:1)*(b.spores===3?1.3:1)
     b.cd=1.34/rate;beginAction(b,'punch',min(.48,b.cd*.91),e)
@@ -14872,14 +14902,17 @@ const titans=(()=>{
    return
   }
   if(b.rooted>timer)return
-  const y=e?clamp(e.y,62,328):190,edge=front(b,y)
-  const x=clamp(e?e.x-10:run.defendTree?guardHome:edge,101,run.defendTree?min(guardLine,edge):edge)
+  const vsBoss=e?.type===3
+  const y=vsBoss?spot.y:e?clamp(e.y,62,328):190,edge=front(b,y)
+  const x=clamp(vsBoss?spot.x:e?e.x-10:run.defendTree?guardHome:edge,vsBoss?82:101,run.defendTree?min(guardLine,edge):edge)
   let dx=x-b.x,dy=y-b.y,len=hypot(dx,dy)
   if(!e&&len<=1)b.face=1
   if(len>1){
    b.walk=min(len,dt*speed(b));b.gait=(b.gait||0)+b.walk*.15
    b.y+=dy*b.walk/len;b.x=min(front(b,b.y),b.x+dx*b.walk/len)
-   if(abs(dx)>2)b.face=dx>0?1:-1
+   clearBoss(b)
+   if(vsBoss)b.face=1
+   else if(abs(dx)>2)b.face=dx>0?1:-1
    if(got('thump')&&(b.steps+=b.walk)>85){b.steps=0;arcHit(b,45*area(),power()*.48,null,'ripple')}
   }
  }
@@ -15634,7 +15667,7 @@ function hud(){
 function grasped(e){let a=combat()?.pose;return a?.list&&!a.hit&&a.list.includes(e)}
 
 
-return {grasped,shareTreeHit,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
+return {grasped,shareTreeHit,bossTouch,clearBoss,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
 function tick(dt){
 if(run.intro)return;eggTick(dt)
 let r=run,n=r.night,L=r.links;timer+=dt;cd-=dt;gunCD-=dt
