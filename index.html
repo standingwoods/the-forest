@@ -5439,7 +5439,7 @@ function advanceBattle(dt){
  if(martial.intercept(a))continue
  if(a.t<=0&&a.kind==='rocket'){
  stormFx('rage',a.tx,a.ty,42,'#ff9046');hurtPets(a.tx,a.ty,46,14)
- if(a.tx<=114)r.hp=max(1,r.hp-min(8,r.max*.015))
+ if(a.tx<=114)r.hp=max(1,r.hp-titans.shareTreeHit(min(8,r.max*.015)))
  }}
  r.weather=r.weather.filter(a=>a.t>0)
  r.mist=r.mist.filter(a=>(a.t-=dt)>0)
@@ -14123,6 +14123,13 @@ function shootCue(){
 
 // One persistent giant per run. Combat-only objects live in run.woodland.
 const titans=(()=>{
+ const heartShare=80
+ function shareTreeHit(hit){
+  const b=world()?.b
+  if(!b||!living(b)||!got('heart')||hit<=0)return hit
+  petWound27(b,hit*heartShare/100)
+  return hit*(100-heartShare)/100
+ }
  const defs={},types=['','贪吃巨树','寄生邪树','松鼠先生的窝'],forms=['','eat','hex','fir'],words=['','一','二','三','四'],needs=[0,0,12,42,96]
  const id=k=>k==='g0'||k==='giant'||/^big\d+$/.test(k)?k:'TG'+k
  const got=k=>has(id(k)),state=()=>RPG?.titan,world=()=>run?.woodland?.titans
@@ -14160,7 +14167,7 @@ const titans=(()=>{
  ['swing','反手重拳','每第三拳追加一次半伤回扫。'],
  ['reach','伸展巨臂','普通攻击距离增加15%。'],
  ['sap','树液回流','每次拍地后短暂加速恢复生命。'],
- ['heart','树心守护','巨人存活时替主树承担15%的直接伤害。'],
+ ['heart','树心守护','巨型树人存活时，替巨树承担'+heartShare+'%的伤害。'],
  ['herd','震慑群敌','怒吼时向附近所有敌人造成一次伤害。'],
  ['brace','扎根迎击','守树时额外减伤12%。'],
  ['renew','永恒巨像','每夜首次受到致命伤时恢复45%生命。'],
@@ -15627,7 +15634,7 @@ function hud(){
 function grasped(e){let a=combat()?.pose;return a?.list&&!a.hit&&a.list.includes(e)}
 
 
-return {grasped,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
+return {grasped,shareTreeHit,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
 function tick(dt){
 if(run.intro)return;eggTick(dt)
 let r=run,n=r.night,L=r.links;timer+=dt;cd-=dt;gunCD-=dt
@@ -15665,7 +15672,7 @@ if(walkEnemy(e,dt))continue
 {let d=e.hit
 if(e.type===3)d=min(d,r.max*.085)
 {let prot=val('减伤')+(r.shellUntil>timer?3:0)+(r.lastHit&&timer-r.lastHit<3?3*val('守护'):0)
-let hit=d*max(.25,1-min(12,prot)/100-r.barkGuard);let defender=titans.state()&&buddies.find(b=>b.role===2&&living(b));if(defender&&titans.got('heart')){petWound27(defender,hit*.15);hit*=.85}r.lastHit=timer;if(hit>r.shield)r.hurt=true
+let hit=titans.shareTreeHit(d*max(.25,1-min(12,prot)/100-r.barkGuard));r.lastHit=timer;if(hit>r.shield)r.hurt=true
 if(r.shield>0&&hit>=r.shield&&val('破盾'))r.shellUntil=timer+3
 if(r.hp<r.max*.25&&!r.rescued&&val('绝境')){r.shield+=30;r.rescued=true}
 if(forgeState().recoveredShield)forgeState().recoveredShield=max(0,forgeState().recoveredShield-hit)
