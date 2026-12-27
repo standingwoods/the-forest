@@ -2,6 +2,34 @@
 const cv=document.querySelector('canvas'),ctx=cv.getContext('2d'),D='#281d2b',W='#fff6d6',G='#ffda68',B='#65382b',P='#f9e2a6',pi=Math.PI,{sin,cos,abs,floor,round,min,max,hypot,random}=Math
 let c=ctx,seed=3,T=0,buttons=[],mode='menu',mx=-1,my=-1,held=false,paused=false,speed=1,msg='',until=0,audio,mute=false,run,age=0,fx=[],en=[],shots=[],buddies=[],options=[],cache={}
 const R=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[floor(random()*a.length)],clamp=(n,a,b)=>max(a,min(n,b))
+// Touch browsers can lose a canvas-to-canvas copy while ordinary drawing
+// continues. Keep the orchard independent of those copies on the main surface.
+const touchCanvas=typeof navigator!=='undefined'&&navigator.maxTouchPoints>0
+const mobileFrames=new Map()
+let mobilePixels=0
+function dropPose(image){
+ const slot=mobileFrames.get(image)
+ slot.bank.delete(slot.key)
+ mobileFrames.delete(image)
+ mobilePixels-=image.width*image.height
+ image.width=0
+}
+function rememberPose(bank,key,image,limit){
+ if(!touchCanvas){
+  if(bank.size>=limit)bank.delete(bank.keys().next().value)
+ }else{
+  // Bound the combined cost across armies, including several runs in one tab.
+  const cost=image.width*image.height
+  if(bank.size>=limit)dropPose(bank.get(bank.keys().next().value))
+  while(mobileFrames.size&&(mobileFrames.size>=440||mobilePixels+cost>6*1024*1024)){
+   dropPose(mobileFrames.keys().next().value)
+  }
+  mobileFrames.set(image,{bank,key})
+  mobilePixels+=cost
+ }
+ bank.set(key,image)
+ return image
+}
 let redInk=false
 function box(x,y,w,h,k){c.fillStyle=redInk?(k===D?'#7c0e29':k===W?'#ffb2a0':hot):k;c.fillRect(round(x),round(y),round(w),round(h))}
 function dot(x,y,r,k){box(x-r,y-r,2*r+1,2*r+1,k)}
@@ -7138,7 +7166,7 @@ function icon(k,x,y,z,t,e={}){
   else worker(k,step,e.walking,p)
   if(e.flash>0)for(let j=0;j<Z.length;j++)if(Z[j]){let h=Z[j]&255;Z[j]=0xff000000|((h>>2)<<16)|((h>>2)<<8)|min(255,143+h)}
   v.ctx.putImageData(v.img,0,0)
-  if(!big){if(atlas.size>=980)atlas.delete(atlas.keys().next().value);atlas.set(key,sprite)}
+  if(!big)rememberPose(atlas,key,sprite,980)
  }
  c.drawImage(sprite,round(x-ox*z),round(y-oy*z),round(sprite.width*z),round(sprite.height*z))
 }
@@ -7818,8 +7846,7 @@ const herdArt=(()=>{
  }
  function remember(id,build){
   if(store.has(id))return store.get(id)
-  if(store.size>=950)store.delete(store.keys().next().value)
-  const a=build();store.set(id,a);return a
+  return rememberPose(store,id,build(),950)
  }
  function flame(pen,x,y,h,w,t,ice=false){
   const [,p,l]=pen(x,y),v=round(sin(t)*w*.6),r=round(h*.47)
@@ -8140,8 +8167,7 @@ const herdArt=(()=>{
  const royalFrames=new Map(),kingScale=3.78
  function rememberKing(k,f){
   if(royalFrames.has(k))return royalFrames.get(k)
-  if(royalFrames.size>=85)royalFrames.delete(royalFrames.keys().next().value)
-  let value=f();royalFrames.set(k,value);return value
+  return rememberPose(royalFrames,k,f(),85)
  }
  function titan(id,v,F,wind,hit,cast,mode,split,guard,spin,rush,dead,red,jump,K,progress,power,suit,rage,act,body,stand,phaseLeg,side,left,right,sway,carry,kind,at,close){
   return rememberKing(id,()=>{
@@ -8705,8 +8731,7 @@ const parade=(()=>{
  const eliteFrames=new Map()
  function officerFrame(key,make){
   if(eliteFrames.has(key))return eliteFrames.get(key)
-  if(eliteFrames.size>=360)eliteFrames.delete(eliteFrames.keys().next().value)
-  let img=make();eliteFrames.set(key,img);return img
+  return rememberPose(eliteFrames,key,make(),360)
  }
  const rim='#1b0d29',dark='#32172a',milk='#fff4d2',butter='#ffdb7c',brz='#b96030',steel='#8588a2',
   redFox=['#5c1236','#b91d2a','#ef4321','#ff9c25'],
@@ -11445,8 +11470,7 @@ function paintFrame(e,t,z=1,cfg={}){
  else if(s===18)saber(0,0,0,1)
  picture=finish()
  if(key){
-  if(silhouettes.size>=870)silhouettes.delete(silhouettes.keys().next().value)
-  silhouettes.set(key,picture)
+  rememberPose(silhouettes,key,picture,870)
  }
  }
  const ratio=z*(boss?1.5:s===18?1:size[s]/height[s])
@@ -13201,8 +13225,7 @@ function troopArt(s,z,phase,walk,m,blue=0,mirror=false,settle){
  if(!image){
    image=drawTrooper(s,k,m,tm,st,move,idle*PI/8,tint,mirror)
    image.dataset.strain=sig
-   if(sporeBank.size>=850)sporeBank.delete(sporeBank.keys().next().value)
-   sporeBank.set(sig,image)
+   rememberPose(sporeBank,sig,image,850)
  }
  c.save();c.imageSmoothingEnabled=false
  const W=round(144*z),h=round(88*z)
@@ -17172,10 +17195,79 @@ function loadOrchardArt(){
 }
 if(typeof Image!=='undefined')loadOrchardArt()
 // Snap the art to a shared coarse grid once. Use nearest-neighbor at every in-game size.
+// Use one opaque background for the current crown. Copy at native resolution
+// once per change, then upload the doubled pixels without sampling the screen.
+let orchardBase=null
+function orchardBackdrop(off){
+ const slots=capacity(),v=foundryView('day',slots,true)
+ if(!touchCanvas){
+  if(v)c.drawImage(v.image,0,0)
+  else layer('crown'+slots,crown)
+  return
+ }
+ const id=v?.key||'crown'+slots
+ if(orchardBase?.id!==id){
+  const scene=c,prior=seed,src=v?.image||cache[id]
+  const canvas=document.createElement('canvas')
+  canvas.width=640;canvas.height=360
+  try{
+   c=canvas.getContext('2d',{willReadFrequently:true})
+   c.imageSmoothingEnabled=false
+   if(src)try{c.drawImage(src,0,0)}catch{}
+   let raw=src&&c.getImageData(0,0,640,360)
+   // The sky is opaque even behind the canopy. A cleared bitmap isn't a frame.
+   if(!raw||raw.data[3]!==255||raw.data[raw.data.length-1]!==255){
+    seed=397
+    crown(v?min(30,run.counts[1]):0,slots,forestTier(3),forestTier(0))
+    raw=c.getImageData(0,0,640,360)
+   }
+   const pixels=orchardBase?.pixels||scene.createImageData(1280,720)
+   const base=new Uint32Array(raw.data.buffer),out=new Uint32Array(pixels.data.buffer)
+   for(let y=0;y<360;y++){
+    const j=y*2560
+    for(let x=0;x<640;x++)out[j+x*2]=out[j+x*2+1]=base[y*640+x]
+    out.copyWithin(j+1280,j,j+1280)
+   }
+   orchardBase={id,pixels}
+  }finally{c=scene;seed=prior;canvas.width=0}
+ }
+ // putImageData ignores the current transform, including the vertical pan.
+ c.putImageData(orchardBase.pixels,0,round(off)*2)
+}
+
+// Preserve the original pixel art as horizontal spans. A sprite stays usable
+// if its source canvas is later evicted. Coordinates follow the same 2x grid.
+function orchardArt(source){
+ if(!touchCanvas)return source
+ const {width,height}=source
+ const bytes=source.getContext('2d').getImageData(0,0,width,height).data
+ const colors=new Uint32Array(bytes.buffer),spans=[]
+ for(let y=0;y<height;y++){
+  let x=0
+  while(x<width){
+   const start=x,index=y*width+x,k=colors[index]
+   while(x<width&&colors[y*width+x]===k)x++
+   const i=index*4
+   if(bytes[i+3])spans.push(start,x,y,'rgba('+bytes[i]+','+bytes[i+1]+','+bytes[i+2]+','+bytes[i+3]/255+')')
+  }
+ }
+ source.width=0
+ return {width,height,spans}
+}
+function orchardBlit(art,x,y,w,h){
+ if(!art.spans){c.drawImage(art,x,y,w,h);return}
+ const sx=2*w/art.width,sy=2*h/art.height,a=art.spans
+ for(let i=0;i<a.length;i+=4){
+  const l=round(a[i]*sx),r=round(a[i+1]*sx),t=round(a[i+2]*sy),b=round((a[i+2]+1)*sy)
+  if(l===r||t===b)continue
+  c.fillStyle=a[i+3]
+  c.fillRect(x+l/2,y+t/2,(r-l)/2,(b-t)/2)
+ }
+}
 function orchardTile(src,size){
  let tile=document.createElement('canvas'),s=size/max(src.width,src.height)
  tile.width=round(s*src.width);tile.height=round(s*src.height)
- let pen=tile.getContext('2d')
+ let pen=tile.getContext('2d',{willReadFrequently:true})
  pen.imageSmoothingQuality='high'
  pen.drawImage(src,0,0,tile.width,tile.height)
  let px=pen.getImageData(0,0,tile.width,tile.height),p=px.data
@@ -17187,11 +17279,12 @@ function orchardTile(src,size){
  // A one-pixel ink edge keeps the silhouette readable against dense leaves.
  let ink=document.createElement('canvas')
  ink.width=2*tile.width+2;ink.height=2*tile.height+2
- let brush=ink.getContext('2d');brush.imageSmoothingEnabled=false
+ let brush=ink.getContext('2d',{willReadFrequently:touchCanvas});brush.imageSmoothingEnabled=false
  for(let [x,y] of [[1,0],[0,1],[2,1],[1,2]])brush.drawImage(tile,x,y,ink.width-2,ink.height-2)
  brush.globalCompositeOperation='source-in';brush.fillStyle=D;brush.fillRect(0,0,ink.width,ink.height)
  brush.globalCompositeOperation='source-over';brush.drawImage(tile,1,1,ink.width-2,ink.height-2)
- return ink
+ if(touchCanvas){tile.width=0;src.width=0}
+ return orchardArt(ink)
 }
 function orchardDrawing(draw,size){
  let scene=c,src=document.createElement('canvas')
@@ -17200,6 +17293,15 @@ function orchardDrawing(draw,size){
  return orchardTile(src,size)
 }
 const supplyIcons={}
+// Prepare the last procedurally drawn icons before any night combat can
+// exhaust a browser's graphics resources. Young fruit uses pixel brushes.
+if(touchCanvas){
+ supplyIcons.sun=orchardDrawing(orchardSun,25)
+ supplyIcons.food=orchardDrawing(orchardFood,25)
+ for(const t of [3,5,7])for(const iron of [false,true]){
+  fruitTiles[t+(iron?10:0)]=orchardDrawing((x,y)=>woodFruit(t,x,y,iron),24)
+ }
+}
 function shineStar(x,y,k,r=2){
  line(x-r,y,x+r,y,k);line(x,y-r,x,y+r,k);dot(x,y,0,'#fffde0')
 }
@@ -17405,6 +17507,7 @@ function youngFruit(t,step,iron=false){
    }
   }
  }finally{c=scene}
+ art=orchardArt(art)
  nurseryArt.set(key,art)
  return art
 }
@@ -17445,7 +17548,7 @@ function fruitSprite(t,x,y,size,step=6){
  let iron=run.counts[1]>=30,idx=iron&&[3,5,7].includes(t)?t+10:t
  let art=step<6?youngFruit(t,step,iron):(fruitTiles[idx]??=orchardDrawing((u,v)=>woodFruit(t,u,v,iron),24))
  let ratio=size/max(art.width,art.height),w=round(art.width*ratio),h=round(art.height*ratio)
- c.drawImage(art,round(x-w/2),round(y-h/2),w,h)
+ orchardBlit(art,round(x-w/2),round(y-h/2),w,h)
 }
 const halos=['#c4d9ba','#bf5bff','#ffbf17']
 function fruitAura(x,y,level,r,i){
@@ -17524,7 +17627,7 @@ function treeSupply(k,x,y,cursor=false){
  }
  let img=supplyIcons[k]??=orchardDrawing(sun?orchardSun:orchardFood,25)
  let size=cursor?26:52
- c.drawImage(img,-size/2,-size/2,size,size)
+ orchardBlit(img,-size/2,-size/2,size,size)
  c.restore()
  let w=max(cursor?15:20,(''+n).length*(cursor?6:8)+8),h=cursor?13:17
  let right=round(x)+(cursor?17:32),v=round(y)+(cursor?10:21)
@@ -17860,7 +17963,7 @@ const keeper=(()=>{
    for(let j=0;j<3;j++){
     let z=ease(clamp(t*1.3-.14*j,0,1))
     let px=round(597+(x-597)*z),py=round((sun?129:215)*(1-z)+y*z-sin(z*pi)*27)
-    if(j===0)c.drawImage(icon,px-8,py-8,16,16)
+    if(j===0)orchardBlit(icon,px-8,py-8,16,16)
     else shineStar(px,py,k,3)
    }
   }else shineStar(x,y-10,q.type==='cut'?rose:sand,5)
@@ -22851,9 +22954,7 @@ function go(m){
 function world(y){
 for(let i=-1;i<=1;i++){let off=i*360-y;if(abs(off)>=360)continue;c.save();c.translate(0,round(off));c.beginPath();c.rect(0,0,640,360);c.clip()
 if(i===-1){
- let canopy=foundryView('day',capacity(),true)
- if(canopy)c.drawImage(canopy.image,0,0)
- else layer('crown'+capacity(),crown)
+ orchardBackdrop(off)
  forestCrownMotion()
 xmas.orchard(true)
 }
