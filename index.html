@@ -5493,6 +5493,7 @@ function takeGear(f){
  m.choice=null;run.harvest.push(gunNames[i]+' +'+v);if(!keeper.busy())note(gunNames[i]+' +'+v);return true
 }
 
+const publicFactions=[0,1,2,3] // 啄木禽军暂时退出线上新局，保留原有存档编号。
 const fronts=[
  ['鱼子海盗团','鱼子恶霸','夺走木材，谁也别想造船进入我们的水域！','#71e3ff','草鱼鱼人 鲤鱼战士 泥鳅 鳗鱼 生蚝 鱿鱼 海胆 小龙虾'],
  ['焚林牛魔','大冰牛魔大王','这一片树林，够我们烧上三天三夜！','#ffa450','红角牛魔 灰鬃牛魔 黑角牛魔 战斧牛魔 巨锤牛魔 烈焰法师'],
@@ -15455,7 +15456,7 @@ function newRun(){difficultyOpen=false;memo={};growing=null;
 let hp=160+val('生命')
 run={green:new Set(),tech:arsenal(),elapsed:0,sunSpent:0,night:1,lv:1,xp:0,hp,max:hp,rate:1+val('攻速')/100,dmg:1+val('伤害')/100,area:1+val('范围')/100,count:1+val('投射物'),sun:6+val('阳光'),food:val('养分'),progress:0,roll:val('换果'),kills:0,trees:val('初始树人'),guns:0,bows:0,zones:[],thorns:0,armor:val('树人防御')/100,regen:0,rev:val('复活'),pet:1+val('树人伤害')/100,gd:1+val('机伤')/100,gs:1+val('机速')/100,gc:0,poison:1+(val('菌伤')+4*val('共击'))/100,radius:1+val('菌域')/100,slow:.25,plots:[],rd:1+(val('根伤')+val('繁伤'))/100,rs:1+val('根速')/100,rc:0,ra:1+val('根域')/100,heal:12+val('晨愈'),life:val('免死'),rangeBoost:0,discard:{},counts:[0,0,0,0],awards:{},queue:[],history:[],flow:{},nextPet:0,active:[],links:{},nodes:[],shield:0}
 speed=1;offer=selected=null;en=[];buddies=[];shots=[];flying=[];initArmy();run.shown=1;run.fruitLife=0;run.barkGuard=0;nav();layout(null);points=0
-run.intro=true;run.difficulty=meta.difficulty||1;run.faction=challengeMill?2:challengeCap?3:challengeFish?0:challengeBull?1:floor(random()*5);run.opening=[2.7,2.3,0,.8,2.5][run.faction];run.harvest=[];run.extraSun=0;run.invest=[0,0,0,0,0]
+run.intro=true;run.difficulty=meta.difficulty||1;run.faction=challengeMill?2:challengeCap?3:challengeFish?0:challengeBull?1:pick(publicFactions);run.opening=[2.7,2.3,0,.8,2.5][run.faction];run.harvest=[];run.extraSun=0;run.invest=[0,0,0,0,0]
 night();travel=null}
 let growing=null
 
