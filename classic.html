@@ -7080,23 +7080,9 @@ function fruitPanel(){
 buttons=[];box(0,0,640,360,'#101a28ab');tile(175,52,290,252);txt('繁育果 · 增加树人数量',320,79,14,G)
 armyFruit(run.orchard[chosen]).forEach(([k,v],i)=>tap(205,100+36*i,230,k+' +'+v,()=>{breeding=i+1;action('pick')}))
 tap(268,266,104,'取消',()=>breed=false)}
-function armory(){
-buttons=[];box(0,0,640,360,'#09191cce');tile(24,13,592,335)
-txt('近战树人 · 装备图鉴',320,35,15,G)
-tap(43,24,80,'返回军团',()=>RPG.gallery=false)
-tap(501,24,96,RPG.mini?'切换近战树人':'切换幼树人',()=>RPG.mini=!RPG.mini)
-for(let i of martial.arms){let x=132+97*martial.arms.indexOf(i);txt(weapons[i],x,65,12,tones[i])
-for(let j=0;j<4;j++){let lv=[0,3,6,10][j],y=113+70*j
-if(!i)txt(lv+' 级',54,y-14,11,G)
-let b={x,y,w:i,lv,role:0,small:!!RPG.mini,anim:0,dead:0}
-if(over(x-34,y-48,68,58)){b.anim=.295*(.5+.5*sin(T*7));oval(x,y,24,5,'#a7cf7c55')}
-drawBuddy(b,true)}}
-}
-
 function armyPanel(){
-if(RPG.gallery)return armory()
 buttons=[];box(0,0,640,360,'#0f2028cc');tile(43,22,554,316)
-txt('森林军团',320,46,15,G);tap(59,34,92,'装备图鉴',()=>RPG.gallery=true)
+txt('森林军团',320,46,15,G)
 if(run.rangeBoost>0)txt('近战射程 +'+round(run.rangeBoost*500)/10+'%',502,46,10,'#baffab')
 let arr=[[has('split')?'分裂幼树人':'近战树人',run.trees*splitCount(),RPG.up],['树人弓箭手',run.bows,RPG.arch],['巨型树人',RPG.giants,RPG.big],['树人祭司',RPG.priests,depth41('priest')]]
 arr.forEach(([name,n,lv],i)=>{let x=115+i*136
