@@ -998,13 +998,11 @@ function pausePanel(){
  let abandon=dialog==='abandon'
  tile(172,100,296,160,'#152e2ffb','#96a87d')
  txt(abandon?'放弃本局？':'开始新的守夜？',320,127,14,G)
- txt(abandon?'结算已守过的夜晚，清除本局存档。':'开始新游戏将覆盖旧存档，是否继续？',320,159,11)
+ txt(abandon?'结算已守过的夜晚，清除本局存档。':'选定开局后将覆盖旧存档，是否继续？',320,159,11)
  if(saveError)txt(saveError,320,185,10,'#ffb79b')
  tap(200,207,108,abandon?'取消':'否',cancelDialog,G)
  tap(332,207,108,abandon?'确认放弃':'是',()=>{
- const replaced=abandon?null:checkpoint?.data?.report?.id
- if(!clearSlot(!abandon))return
- closeReplaced(replaced)
+ if(abandon&&!clearSlot())return
  pauseChoice('')
  if(abandon){roster=breed=listOpen=false;run.tech.menu=false;run.tech.pick=null;growing=travel=null;end(false)}
  else fairy.welcome()
@@ -1028,10 +1026,29 @@ function startChoice(){
  startChoiceReady()
 }
 function startChoiceReady(){
+ chooseStartSlot()
+}
+let approvedStartTag=null
+function chooseStartSlot(){
  difficultyOpen=false
  checkpoint=readCheckpoint()
+ approvedStartTag=checkpoint?.tag??null
  if(checkpoint)pauseChoice('replace')
  else fairy.welcome()
+}
+function commitStartSlot(){
+ const old=readCheckpoint()
+ if(old&&old.tag!==approvedStartTag){chooseStartSlot();return false}
+ if(old){
+  if(!clearSlot(true)){
+   const error=saveError
+   pauseChoice('replace');saveError=error
+   return false
+  }
+  closeReplaced(old.data.report?.id)
+ }
+ approvedStartTag=null
+ return true
 }
 let saveSequence=0,autoNotice=null
 function writeCheckpoint(){
@@ -1916,6 +1933,10 @@ function railRate(){
  const all=run.rate*run.gs*(run.tech.got.has('store')?1.10:1)
  return 1+(all-1)*.5
 }
+function railContact(e,origin,dx,dy,width){
+ const x=e.x-origin.x,y=e.y-5-origin.y
+ return dx*x+dy*y>=0&&abs(dx*y-dy*x)<=width+contactRadius(e)
+}
 function railTick(dt){
  let r=run,g=r.woodland
  if(r.awards['3_25']&&timer>=(g.flush||6)&&!finish){
@@ -1940,8 +1961,7 @@ function railTick(dt){
  if(p<=0){r.beam=null;return}
  let dx=cos(q.a),dy=sin(q.a)
  for(let e of en)if(eligibleGreen(e)){
- let x=e.x-q.x,y=e.y-5-q.y
- if(dx*x+dy*y>=0&&abs(dx*y-dy*x)<=beamSize(q)+contactRadius(e)){if(!q.lock20){q.lock20=e;fusion.rail(q,e)}damage(e,(380+5800*p*p)*dt,true)}
+ if(railContact(e,q,dx,dy,beamSize(q))){if(!q.lock20){q.lock20=e;fusion.rail(q,e)}damage(e,(380+5800*p*p)*dt,true)}
  }
  q.t+=dt
 }
@@ -2978,6 +2998,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
+const gameVersion='20.2'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3031,7 +3052,7 @@ function initReport(r,id){
  if(!sharing()||id||r.report)return
  try{
   const b=boxStats()
-  r.report={id:crypto.randomUUID(),owner:b.player,pick:Array(9).fill(0),cut:Array(9).fill(0)}
+  r.report={gameVersion,id:crypto.randomUUID(),owner:b.player,pick:Array(9).fill(0),cut:Array(9).fill(0)}
   writeStats(b)
  }catch{}
 }
@@ -3077,7 +3098,7 @@ function recordRun(s){
   const b=boxStats()
   if(b.player!==m.owner)return
   const clean=x=>String(x||'').replace(/[^\u3400-\u9fffA-Za-z0-9 ·•Ⅰ-Ⅹ（）、＋+\/／\-：()【】]/gu,'').trim().slice(0,70)
-  postStats(b,{v:1,gameVersion:'20.1',id:m.id,player:b.player,d:r.difficulty,f:r.faction,
+  postStats(b,{v:1,gameVersion:m.gameVersion||'20.1',id:m.id,player:b.player,d:r.difficulty,f:r.faction,
    n:max(1,r.night-(mode==='day'?1:0)),s,t:floor(r.elapsed||0),k:r.kills,
    c:[0,1,3].map(i=>r.counts[i]||0),perks:everyRoot().filter(o=>o.used).map(o=>clean(title(o))).filter(Boolean).slice(0,150),
    awards:(r.history||[]).map(a=>clean(a.name)).filter(Boolean).slice(0,30),pick:m.pick,cut:m.cut})
@@ -3110,7 +3131,7 @@ difficultyPicker()
 if(!difficultyOpen){
  
  
- txt('20.1  ·  20 夜',244,337,10,'#ffe0a1')
+ txt(gameVersion+'  ·  20 夜',244,337,10,'#ffe0a1')
  tap(106,326,82,'操作指南',()=>fairy.guide(0))
  statsButton(10,326)
 }
@@ -13471,7 +13492,7 @@ function attackFrame(e,m){
  if(k==='burst'){
   fx('burst',e.x,e.y,44,.46,'#ffb659');circle(e,e.x,e.y,44,1.3,14)
   if(!b)treeBlow(e,e.hit)
-  if(e.hp>0)damage(e,e.hp+2,false,true)
+  if(mode==='night'&&e.hp>0)damage(e,e.hp+2,false,true)
   return
  }
  if(b&&(!body(b)||near(e,b)>({lance:167,throw:150,bind:95}[k]||catchUp(s,b)+47)))return
@@ -13669,7 +13690,7 @@ function lordTick(b,dt){
   if(roots>=1){
    if(!b.siphon){b.siphon=true;fx('ring',78,194,92,.69,hues[4]);battleSound('kingSlam',.66)}
    run.hp=max(0,run.hp-dt*run.max*.038);run.hurt=true
-   if(run.hp<=0){if(run.life>0){run.life--;run.hp=run.max*.2}else return end(false)}
+   if(run.hp<=0&&resolveTreeDeath())return
   }
   if(timer>b.split){
    b.split=timer+3.75
@@ -17658,16 +17679,16 @@ function splitCount(){return has('split')?2+Number(has('s0'))+Number(has('s8')):
 function armyFruit(f){
 let extra=Number(learned('recruit20')),v=bonus(f,3)+extra,opts=titans.state()?[]:[['增加近战树人',v*splitCount(),()=>run.trees+=v]]
 if(has('bow'))opts.push(['增加树人弓箭手',v,()=>run.bows+=v])
-if(RPG.giants)opts.push(['巨人生命与伤害',(v-extra)*8+'%',()=>RPG.boost+=(v-extra)*8/100])
+if(RPG.giants)opts.push(['巨人生命与伤害',(v-extra)*8,()=>RPG.boost+=(v-extra)*8/100,'%'])
 
 return opts}
 function harvestArmy(f,twice=false){
 let opts=armyFruit(f)
 if(opts.length>1&&!breeding){breed=true;return false}
-let [name,v,fn]=opts[breeding?breeding-1:0];fn();if(twice){fn();v*=2}run.harvest.push(name+' +'+v);breed=false;breeding=0;return true}
+let [name,v,fn,unit='']=opts[breeding?breeding-1:0];fn();if(twice){fn();v*=2}run.harvest.push(name+' +'+v+unit);breed=false;breeding=0;return true}
 function fruitPanel(){
 buttons=[];box(0,0,640,360,'#101a28ab');tile(175,52,290,252);txt(titans.state()?'繁育果 · 森林伙伴':'繁育果 · 增加树人数量',320,79,14,G)
-armyFruit(run.orchard[chosen]).forEach(([k,v],i)=>tap(205,100+36*i,230,k+' +'+v,()=>{breeding=i+1;action('pick')}))
+armyFruit(run.orchard[chosen]).forEach(([k,v,,unit=''],i)=>tap(205,100+36*i,230,k+' +'+v+unit,()=>{breeding=i+1;action('pick')}))
 tap(268,266,104,'取消',()=>breed=false)}
 function armyPanel(){
 
@@ -18071,7 +18092,15 @@ if(RPG.form===5)for(let q of targets.slice(0,4))shoot(b.x,b.y-30,q,d,'#9fefff');
 if(bow){
 if(learned('laserArcher')){
  let q=ranged.filter(q=>eligibleGreen(q)&&dist(b,q)<=shotRange).sort((a,v)=>v.hp-a.hp)[0]
- if(q){b.cd=(b.quick?1.8:3.6)/rate;b.quick=false;beamHit(b,q,d*54,1,true);if(b.quick)b.cd*=.5;b.quick=false;battleSound('sniper')}
+ if(q){
+  b.cd=(b.quick?1.8:3.6)/rate;b.quick=false
+  const struck=beamHit(b,q,d*54,1,true)
+  if(b.quick)b.cd*=.5
+  b.quick=false
+  for(const target of struck)twenty.hunt(b,target)
+  twenty.bow(b,q,d*54,false,true)
+  battleSound('sniper')
+ }
  continue
 }
 b.cd=(gun?.22:1.68/1.1)/rate/(gun&&has('m2')?1+min(.3,(b.rounds||0)*.025):1)
@@ -18340,7 +18369,7 @@ if(t===3)return min(4,round(v))
 if(t===2)return min(3,round(v))
 if(t===5)return min(4,round(v))
 return round(v)}
-function gain(f,t=f.type){if(t===3&&titans.state())return '巨人生命与伤害 +'+bonus(f,3)*8+'%';if(t===3)return '增加树人数量 +'+(bonus(f,3)+Number(learned('recruit20')))*splitCount();return fruits[t][1]+' +'+bonus(f,t)+([0,1,4,8].includes(t)?'%':'')}
+function gain(f,t=f.type,v=bonus(f,t)){if(t===3&&titans.state())return '巨人生命与伤害 +'+bonus(f,3)*8+'%';if(t===3)return '增加树人数量 +'+(bonus(f,3)+Number(learned('recruit20')))*splitCount();return fruits[t][1]+' +'+v+([0,1,4,8].includes(t)?'%':'')}
 function lifePercent(v){return round(v*5/36)}
 function starAtCap(f){
  if(f.type===7)return gearProgress(f)===12
@@ -18357,10 +18386,16 @@ function effect(f){
  return starAtCap(f)?'星辰成长已达上限':'每夜 +'+(25+val('星升'))+'% · 已累积 +'+f.age*(25+val('星升'))+'%'
  }
  return ['', '收获效果翻倍','阳光消耗翻倍，收获效果三倍','成熟消耗减少 '+(3+val('早熟'))+' 点','培育时邻果成长 '+(1+val('共熟'))+' 点','收获返还 '+(3+val('花蜜'))+' 点阳光','','同时获得两种属性','每过一夜收益增加 25%','收获时邻果成长 '+(3+val('连枝'))+' 点'][f.m]}
-function reward(f,t){let r=run,v=bonus(f,t),label=gain(f,t);if([0,1,4].includes(t))r.invest[t]+=v;[()=>r.dmg+=v/100,()=>r.rate+=v/100,()=>r.count+=v,()=>titans.state()?RPG.boost+=v*.08:r.trees+=v,()=>r.area+=v/100,()=>r.extraSun+=v,()=>{r.hp+=v;r.max+=v;r.fruitLife+=lifePercent(v)},null,()=>r.rangeBoost+=v/100][t]();r.harvest.push(label)}
-function fruitReadout(f,t=f.type){
- if(t===8)return '普攻与远程射程 +'+bonus(f,t)+'% · 近战树人 +'+meleePercent(bonus(f,t))+'%'
- return t===7?mechGain(f):t===6?'巨树生命 +'+bonus(f,t)+' · 召唤物生命 +'+lifePercent(bonus(f,t))+'%':gain(f,t)
+function reward(f,t){let r=run,v=bonus(f,t),label=gain(f,t,v);if([0,1,4].includes(t))r.invest[t]+=v;[()=>r.dmg+=v/100,()=>r.rate+=v/100,()=>r.count+=v,()=>titans.state()?RPG.boost+=v*.08:r.trees+=v,()=>r.area+=v/100,()=>r.extraSun+=v,()=>{r.hp+=v;r.max+=v;r.fruitLife+=lifePercent(v)},null,()=>r.rangeBoost+=v/100][t]();r.harvest.push(label);return v}
+function fruitReadout(f,t=f.type,v=bonus(f,t),extra=0){
+ const sum=v+extra
+ if(t===8)return '普攻与远程射程 +'+sum+'% · 近战树人 +'+meleePercent(sum)+'%'
+ if(t===6)return '巨树生命 +'+sum+' · 召唤物生命 +'+(lifePercent(v)+lifePercent(extra))+'%'
+ return t===7?mechGain(f):gain(f,t,sum)
+}
+function collectReward(f,t,twice){
+ const first=reward(f,t),second=twice?reward(f,t):0
+ return fruitReadout(f,t,first,second)
 }
 function shine(i,k){let [x,y]=sites[i];for(let j=0;j<(orchardTool?7:18);j++)puffs.push({x,y,dx:random()*95-48,dy:-10-random()*72,t:T,k})}
 function adjacent(n){let a=run.orchard.map((f,i)=>({i,f,d:hypot(sites[chosen][0]-sites[i][0],sites[chosen][1]-sites[i][1])})).filter(v=>v.f&&v.i!==chosen).sort((a,b)=>a.d-b.d).slice(0,2)
@@ -18392,10 +18427,13 @@ if(k==='food'){
  f.fed=(f.fed||0)+1;f.invested=(f.invested||0)+1
 }
 if(k==='roll'){if(!r.roll)return;r.roll--;f.type=rollType([f.type,f.other]);delete f.options;checkGrade(f,r);lockStar(f)}
-if(k==='pick'){if(f.g<need(f))return;let receipt=fruitReadout(f)+(f.m===7?'    '+fruitReadout(f,f.other):'');let twice=!r.daily.picked&&twenty.has('twin')
-if(f.type===7){if(!takeGear(f,twice))return}else if(f.type===3){if(!harvestArmy(f,twice))return}else {reward(f,f.type);if(twice)reward(f,f.type)}
-if(f.m===7){reward(f,f.other);if(twice)reward(f,f.other)}
-if(twice)receipt+=' × 2'
+if(k==='pick'){if(f.g<need(f))return
+ const twice=!r.daily.picked&&twenty.has('twin')
+ let receipt=''
+ if(f.type===7){if(!takeGear(f,twice))return}
+ else if(f.type===3){if(!harvestArmy(f,twice))return}
+ else receipt=collectReward(f,f.type,twice)
+ if(f.m===7)receipt+='    '+collectReward(f,f.other,twice)
 if(twenty.has('cycle'))r.food+=(f.invested||0)*.3
 if(f.m===9)adjacent(3+val('连枝'));if(f.m===5)r.sun+=3+val('花蜜')
 if(f.m===4)r.sun+=val('共养')
@@ -18993,7 +19031,7 @@ function fruitInfo(i){
  let tint=['#e3ebc5','#e2a5ff','#ffe36b'][tier],rows=[]
  if(f.type===3){
   rows.push(['增加树人数量',G])
-  for(let [k,v] of armyFruit(f))rows.push([k.replace(/^增加/,'')+' +'+v,'#e4ffbb'])
+  for(let [k,v,,unit=''] of armyFruit(f))rows.push([k.replace(/^增加/,'')+' +'+v+unit,'#e4ffbb'])
  }else rows.push([fruitReadout(f),'#e4ffbb'])
  if(f.guarded)rows.push(['已锁定 · 仅手动打理',G])
  if(f.m===7)rows.push([fruitReadout(f,f.other),'#e4ffbb'])
@@ -19403,7 +19441,12 @@ if(twenty.orchard())return
 defendButton()
 if(r.guns)tap(300,10,88,'炮台 × '+r.guns,()=>r.tech.menu=true,G)
 tap(394,10,84,'森林军团',()=>roster=true);if(roster)armyPanel();if(breed)fruitPanel();if(r.tech.menu||r.tech.pick)gearPanel();if(listOpen){buttons=[];box(0,0,640,360,'#0c192a99');tile(96,36,448,288);txt('本局收获',320,62,15,G)
-let totals={};for(let item of r.harvest){let [k,v]=item.split(' +');totals[k]=(totals[k]||0)+parseInt(v)}
+let totals={}
+for(const item of r.harvest){
+ const [k,v]=item.split(' +'),n=parseInt(v,10)
+ if(Number.isFinite(n))totals[k]=(totals[k]||0)+n
+}
+if(RPG.boost>0)totals['巨人生命与伤害']=round(RPG.boost*100)
 if(!r.harvest.length)txt('暂未收获果实',320,169,12)
 if(r.fruitLife)totals['召唤物生命上限']=r.fruitLife
 let rowGap=min(25,173/max(1,Object.keys(totals).length-1));Object.entries(totals).forEach(([k,v],i)=>{let xx=Object.keys(totals).length>10?floor(i/10)*214-107:0,yy=94+(i%10)*(Object.keys(totals).length>10?18:rowGap);txt(k,264+xx,yy,10);txt('+'+v+([0,1,4,8].some(j=>fruits[j][1]===k)||k==='召唤物生命上限'||k==='巨人生命与伤害'?'%':''),376+xx,yy,10,G)})
@@ -19416,6 +19459,7 @@ r.hurt=r.rescued=false;r.shellUntil=r.lastHit=r.fastUntil=r.critCD=0;r.lastAim=n
 r.railCD=2.5;r.beam=null
 muster();titans.begin();rampart.start();twenty.begin();prepareFoundry();go("night");if(!r.intro)recordRun('open')}
 function end(win){
+ if(mode==='end')return
  fairy.settlement()
  recordRun(win?'won':run.hp<=0?'lost':'quit')
  clearSlot();let r=run;r.win=win;r.done=r.night-(win||mode==='roots'||mode==='plant'?0:1)
@@ -19425,7 +19469,7 @@ function fieldArc(y,radius){return 95+radius*Math.sqrt(max(0,1-((y-190)/215)**2)
 function range(y){return fieldArc(y,baseReach*(1+run.rangeBoost))}
 function patrolRadius(){return min(545,baseReach*(1+run.rangeBoost)+val('树荫'))}
 function patrolEdge(y){return fieldArc(y,patrolRadius())}
-function damage(e,d,ranged=false,credited=false,beamCrit=false){if(e.tgHeld||e.tgFlying||finale27||e.hp<=0||e.flight>0||e.x>640)return;let r=run;if(d<=0)return
+function damage(e,d,ranged=false,credited=false,beamCrit=false){if(mode==='end'||e.tgHeld||e.tgFlying||finale27||e.hp<=0||e.flight>0||e.x>640)return;let r=run;if(d<=0)return
 let hpRatio=e.hp/e.max
  if(r.lastAim!==e){r.lastAim=e;r.combo=0}
  let inc=(e.type===3?val('首领'):e.type===2?val('精英'):0)+(hpRatio===1?val('首击'):hpRatio<=.25?val('斩杀'):0)+(val('连击')?min(5,r.combo++):0)
@@ -19591,7 +19635,7 @@ function fly(dt){
    retarget=null
    if(p.arrowRocket)fusion.arrowRocket(p)
    if(p.archer&&p.metal!==true&&!p.arrow&&learned('tracer'))e.traced=timer+.8;if(p.archer)p.d=arrowImpact(p);if(p.metal||p.archer&&!arrow&&run.tech.got.has('supply'))techImpact(p);else damage(e,p.d*(p.archer&&has('track2')?1+p.travel/500:1),true)
-   if(e.hp<=0&&p.owner20&&twenty.has('hunt')&&!(p.owner20.hunt20>timer)){p.owner20.cd=0;p.owner20.hunt20=timer+2}
+   if(p.owner20)twenty.hunt(p.owner20,e)
   }
   if(!hit)fusion.miss(p)
   // Coincident fragments still hit separately, but share the impact flash.
@@ -24279,7 +24323,16 @@ function grasped(e){let a=combat()?.pose;return a?.list&&!a.hit&&a.list.includes
 
 
 return {podTip,budArc,budRocket,minion,skin,perch,squirrel,squirrels,nut,grasped,shareTreeHit,bossTouch,clearBoss,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
+function resolveTreeDeath(){
+ if(run.hp>0||finale27)return false
+ if(mode==='end')return true
+ if(twenty.rescue())return false
+ if(run.life>0){run.life--;run.hp=run.max*.2;return false}
+ end(false)
+ return true
+}
 function treeBlow(e,d,bossCap=.085,direct=false){
+if(mode==='end')return
 if(!direct&&rampart.hit(e,d,e.y,e.x>180&&e.type!==3))return
 if(!direct&&buddies.some(presentDefender))return
 let r=run,L=r.links
@@ -24289,7 +24342,7 @@ let hit=titans.shareTreeHit(d*max(.25,1-min(12,prot)/100-r.barkGuard));r.lastHit
 if(r.shield>0&&hit>=r.shield&&val('破盾'))r.shellUntil=timer+3
 if(r.hp<r.max*.25&&!r.rescued&&val('绝境')){r.shield+=30;r.rescued=true}
 if(forgeState().recoveredShield)forgeState().recoveredShield=max(0,forgeState().recoveredShield-hit)
-r.hp=max(0,round((r.hp-max(0,hit-r.shield))*100)/100);r.shield=max(0,r.shield-hit);damage(e,r.thorns*(L[24]&&inside(e)?3:1));if(L[14]&&r.tech.burst<=0&&r.guns){r.tech.burst=1;launch({...r.tech.guns[0],i:3},e,42)};if(L[34])spike(e.x,e.y);if(finale27)return;if(r.hp<=0){if(twenty.rescue())return;if(r.life){r.life--;r.hp=r.max*.2}else return end(false)}}}
+r.hp=max(0,round((r.hp-max(0,hit-r.shield))*100)/100);r.shield=max(0,r.shield-hit);damage(e,r.thorns*(L[24]&&inside(e)?3:1));if(L[14]&&r.tech.burst<=0&&r.guns){r.tech.burst=1;launch({...r.tech.guns[0],i:3},e,42)};if(L[34])spike(e.x,e.y);if(r.hp<=0)resolveTreeDeath()}}
 function tick(dt){
 if(run.intro||emberHost.film||twenty.modal())return;if(run.faction!==4)eggTick(dt)
 let r=run,n=r.night,L=r.links;timer+=dt;cd-=dt;gunCD-=dt
@@ -25376,7 +25429,7 @@ const twenty=(()=>{
   root:['枝繁叶茂','操控你的树根消灭他们！','开启枝繁叶茂根系。'],
   forge:['机械巨树','装备一台小型贯穿激光炮由你操作，','开启机械进化根系。'],
   host:['树木子民','召唤一名弓手和近战树人，','开启树木召唤根系。'],
-  twin:['双生果实','每天首颗果实奖励翻倍'],
+  twin:['双生果实','每天首颗果实额外结算一次'],
   photo:['光合作用','每消耗 12 点阳光','额外收获一颗普通果实'],
   wild:['野蛮生长','立即获得两次根系生长'],
   land:['富饶土地','果园额外生长两颗果实','初始品质至少为优良'],
@@ -25424,6 +25477,7 @@ const twenty=(()=>{
    overlay={title:'选择起始工事',hint:'免费选择一项   ·   其余三条根系将保留',ids:[...kit.map(i=>'w'+i),'fort']}
    return
   }
+  if(overlay&&!commitStartSlot()){overlay=null;return}
   overlay=null
   if(id==='fort'){const offer=kit;kit=[];newRun(1,{i:-1,offer});return}
   if(names.includes(id)||/^w\d$/.test(id)){
@@ -25600,11 +25654,16 @@ const twenty=(()=>{
   if(has('aid')&&!combat.aid){combat.aid=true;for(let j=-1;j<=1;j++)twin(b,9,108,183+35*j)}
   if(has('ghost'))twin(b,5)
  }
- function bow(b,e,d,gun){
+ function hunt(b,e){
+  if(e.hp<=0&&has('hunt')&&!(b.hunt20>timer)){b.cd=0;b.hunt20=timer+2}
+ }
+ function bow(b,e,d,gun,laser=false){
   if(has('mirror'))delayGreen(.23,()=>{
-    if(!living(b))return
+    if(!living(b)||b.life<=0)return
     const q=eligibleGreen(e)?e:nearest(b,en,eligibleGreen)
-    if(q)bowshot(b.x-7,b.y-9,q,d*.5,gun,false,{secondary:true})
+    if(!q)return
+    if(laser)beamHit({x:b.x-10,y:b.y-6},q,d*.5,1,true)
+    else bowshot(b.x-7,b.y-9,q,d*.5,gun,false,{secondary:true})
   })
  }
  function rescue(){
@@ -25657,7 +25716,7 @@ const twenty=(()=>{
     if(timer>=a.next){
      a.beam=.22;a.next=timer+1.75/railRate()
      const dx=cos(a.angle),dy=sin(a.angle)
-     for(let e of en)if(eligibleGreen(e)&&abs((e.x-p.x)*dy-(e.y-5-p.y)*dx)<contactRadius(e)+4*r.area)damage(e,(12+2*r.counts[1])*r.gd,true)
+     for(let e of en)if(eligibleGreen(e)&&railContact(e,p,dx,dy,4*r.area))damage(e,(12+2*r.counts[1])*r.gd,true)
      battleSound('rail',1.28)
     }
    }
@@ -25768,7 +25827,7 @@ const twenty=(()=>{
   if(e.key==='Escape'&&overlay){overlay=null;buttons=[];return}
   let id=modal()?.ids[Number(e.key)-1];if(id)pickCard(id)
  }
- return {profile,start,init,plan,spawn:spawnGroup,begin,reward,has,root,growth,sun,death,bow,credit,rescue,echo,drawMini,tick,fx,waveText,rail,aim,tabs,modal,press,key,
+ return {profile,start,init,plan,spawn:spawnGroup,begin,reward,has,root,growth,sun,death,bow,hunt,credit,rescue,echo,drawMini,tick,fx,waveText,rail,aim,tabs,modal,press,key,
  cards,pools,pickCard,guest,volley,copies:()=>combat.copies||[],haste:()=>combat.high>timer?2.2:1,frozen:()=>combat.freeze>timer,
  draw:()=>leaves20.show(modal(),pickCard,()=>{buttons=[];overlay=null}), orchard:()=>leaves20.fruit()}
 })()
