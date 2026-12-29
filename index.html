@@ -2999,7 +2999,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.6'
+const gameVersion='20.7'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3411,8 +3411,8 @@ function arsenal(){
  return {parts:0,guns:[],levels:Array(8).fill(0),ammo:[],got:new Set(),cloud:[],shells:[],pick:null,menu:false,burst:0,ammoXp:0}
 }
 function tn(key,label,desc,gold=false){return {t:1,tech:key,kids:[],label,desc,gold}}
-function gunLevel(i,n){return tn('L'+i+':'+n,gunNames[i]+'强化 · '+n+'级','同类炮台 +1 座，伤害 +5%，射速 +3%',n===7)}
-function weaponPick(i){return Object.assign(tn('W'+i,gunNames[i],gunInfo[i]+'，安装一座炮台'),{tier41:{key:'gun'+i,n:1}})}
+function gunLevel(i,n){return tn('L'+i+':'+n,gunNames[i]+'强化 · '+n+'级','炮台 +1 座，伤害 +5%，射速和射程 +3%',n===7)}
+function weaponPick(i){return Object.assign(tn('W'+i,gunNames[i],gunInfo[i]+'，安装一座炮台，射程 +3%'),{tier41:{key:'gun'+i,n:1}})}
 function ammoPick(i){return {...tn('A'+i,ammoNames[i],ammoInfo[i]),grade41:0,forgeLv:1,track41:'gun0'}}
 function mount(i,q=0){
  let m=run.tech,n=m.guns.length
@@ -3667,7 +3667,8 @@ const forgeState=()=>run.woodland?.foundry
 const powerBase=[2.5,0,5.6,0,40,10.5,175,2.8]
 const powerOf=g=>powerBase[g.i]*run.gd*g.dmg
 const rateOf=g=>run.rate*run.gs*g.rate
-const armorReach=i=>1+run.rangeBoost+val('炮程')/100+(i===6?0:.04*(forgeState()?.mods[i]||0))
+const sharedRange=()=>run.rangeBoost+val('炮程')/100
+const armorReach=i=>1+sharedRange()+.03*min(7,run.tech.levels[i]||0)+(i===6?0:.04*(forgeState()?.mods[i]||0))
 function setupMachines(){
  const m=run.tech,F=run.woodland.foundry={shots:[],fx:[],mods:Array(8).fill(0),pairs:new Map(),rain:5,storm:3,nova:0,beams:[],curtains:[]}
  for(let k of m.got)if(/^b\d增幅/.test(k))F.mods[+k[1]]++
@@ -5778,7 +5779,7 @@ function gearPanel(){
  }else{
  tile(106,34,428,292);txt('树干武器库',320,60,16,G)
  txt(m.ammo.map(i=>ammoNames[i]).join('  ×  ')||'普通弹药',320,84,11,'#ffe4aa')
- txt('炮台射程加成 +'+round((turretRange(0).bonus-1)*100)+'%'+(m.got.has('store')?'    弹药库射速 +10%':'')+(run.awards['1_25']?'    '+fusion.preview():''),320,274,10,G)
+ txt('通用射程加成 +'+round(sharedRange()*100)+'%'+(m.got.has('store')?'    弹药库射速 +10%':'')+(run.awards['1_25']?'    '+fusion.preview():''),320,274,10,G)
  gunIDs41.forEach((i,j)=>{let name=gunNames[i]
  let x=195+j%3*125,y=115+floor(j/3)*85,n=m.guns.filter(g=>g.i===i).length
  c.save();if(!n)c.globalAlpha=.35
@@ -16883,7 +16884,7 @@ perk('attr'+i,a+'箭矢',['造成持续毒伤','短暂束缚敌人','命中引�
 let gunSkills=family('m','重型枪架/机械弓手伤害增加15%|疯狂扫射/额外发射两枚子弹|过热射击/持续射击逐步提升攻速|弹药改造/伤害增加12%|火力掩护/优先射击靠近巨树的敌人|双持机枪/机械弓手发射数量翻倍')
 const armyBranches=['up1','bow','giant']
 perk('army','森林苏醒','近战树人 +2，解锁繁育果',armyBranches)
-perk('bow','树人弓箭手','远程树人 +1。同一弓手每轮对同一敌人的后续主箭造成30%伤害',['element','flight','arch1'])
+perk('bow','树人弓箭手','弓手 +1，建议搭配近战前排。同轮重复命中伤害为30%',['element','flight','arch1'])
 perk('giant','远古觉醒 · 巨型树人一级','将一名近战树人转化为一级巨型树人',['g0','g1','big2'])
 
 
@@ -17349,6 +17350,7 @@ function approachPoint(b,x,y,speed,dt,edge,large=false,stop=1.6){
  if(b.sortie&&!b.countering&&b.x<=limit)b.sortie=false
  const movedX=clamp(b.x-ox,min(0,dx*f),max(0,dx*f))
  b.walk=hypot(movedX,b.y-oy)
+  if(abs(movedX)>.006)b.strideDir=Math.sign(movedX)
  b.pursuitSpeed=b.walk/dt
  if(b.walk<.012)return
  b.gait=(b.gait||0)+b.walk*(large?.136/Math.sqrt(titans.scale()):.35)
@@ -17620,14 +17622,19 @@ desc+=bonusText41(o)
  if(o.id==='up1'&&!o.used&&!o.wilt)desc+=' · 巨人分支将枯萎'
  if(sprigs.legendHint(o))desc=sprigs.legendHint(o)
 txt(desc,260,339,min(10,485/desc.length),W)}
+}else if(run.escapeNight===run.night){
+  txt('第 '+run.night+' 夜失守   ·   年轮已消耗，巨树恢复满血',320,320,11,'#ffce79')
+  txt('再次失守将结束本局，请及时补强防线。',320,339,10,W)
 }else if(learned('canopy')&&!titans.state()){
- txt('点击根尖查看技能   ·   武器升至 7 级后开放数值强化',320,320,10,W)
+  txt('点击根尖查看技能   ·   武器升至 7 级后开放数值强化',320,320,10,W)
  for(const [i,label] of [...gradeName41,'额外联动'].entries()){
   const x=165+i*72,ink=i===4?'#66f2e3':gradeInk41[i]||'#94db80'
   if(i===4)linkGem(x,340,4,ink)
   else{oval(x,340,4,4,ink);oval(x,340,2,2,D)}
   txt(label,x+10+5*label.length,340,10,ink)
  }
+}else if(run.season.kind===2&&!titans.state()&&RPG.arch>0&&!RPG.up){
+ txt('前排建议   ·   培养近战树人挡住敌人，给弓手留出射击时间。',320,330,10,'#d6f5ab')
 }else txt(titans.state()?titans.progress():'点击根尖查看技能   ·   分支升至 7 级后开放数值强化',320,330,11,W)
 let recent=atlas.filter(o=>(o.bond||o.rare&&(!o.verd?.startsWith('芽')||o.grade41===3))&&visible(o))
 let fresh=recent.filter(q=>run.fresh41?.includes(nodeKey(q)))
@@ -17785,7 +17792,7 @@ for(let e of en)if(eligibleGreen(e)&&(e.vineBody?dist(e,a)<r:(e.x-a.x)**2+((e.y-
 }}
 function makeBuddy(role,i){
 let g=role===2,weapons=role===0?[...new Set(RPG.weapons)]:[],w=weapons.find(v=>v!==2)??weapons[0]??-1,small=role===0&&has('split'),lv=[RPG.up,RPG.arch,RPG.big,0,0][role]
-let hp=round((g&&run.awards.pet==='giant'?1.75:1)*([46,35,510,0,16][role]+val('树人生命')+(g?val('巨木血'):0))*(1+run.fruitLife/100+.08*has('giant')+.15*lv+RPG.bonus[role][2]+(small?RPG.bonus[4][2]:0))*(g?1+RPG.boost+.3*has('form'):1)*(g&&RPG.form===0?2:1)*(g&&has('steelArmor')?1.2:1)*(small?.40+val('幼生')/100:1)*(weapons.includes(2)?2:1))
+let hp=round((g&&run.awards.pet==='giant'?1.75:1)*([53,35,510,0,16][role]+val('树人生命')+(g?val('巨木血'):0))*(1+run.fruitLife/100+.08*has('giant')+.15*lv+RPG.bonus[role][2]+(small?RPG.bonus[4][2]:0))*(g?1+RPG.boost+.3*has('form'):1)*(g&&RPG.form===0?2:1)*(g&&has('steelArmor')?1.2:1)*(small?.40+val('幼生')/100:1)*(weapons.includes(2)?2:1))
 if(g&&titans.state())hp=titans.hp()
 
 return {i,role,w,weapons,hands:{},small,lv,hp,max:hp,x:100+random()*18,y:112+random()*175,cd:random()*.3,dead:0,anim:0,swings:0,skill:1+i%3*.13,taunt:0,stored:0,heat:0,shield:0,life:role===4?(has('a5_1')?14:7):Infinity}}
@@ -18151,6 +18158,7 @@ if(g){d*=45*(1+RPG.boost)*(RPG.form===1?2:1);giantSkill(b,e,d);if(b.jump)continu
 if(gun&&learned('magazine')&&e.x<164&&!(b.emergency>timer)&&dist(b,e)<=shotRange){b.emergency=timer+3;bowshot(b.x,b.y-4,e,d*5,true,false)}
 if(e.hp<=0||b.cd>0||dist(b,e)>(bow?shotRange:reach+(e.type===3?12:0)))continue
 b.anim=.29;b.face=e.x<b.x?-1:1
+if(bow){b.looseAt=timer;b.bowPitch=Math.atan2(e.y-b.y,e.x-b.x)}
 if(b.shadeV!=null||b.titanShade){b.cd=.93;splash(e,b.titanShade?38:24,run.plan.health*(b.titanShade?.55:.42)*run.pet,'#8af1df');continue}
 if(role===0){if(b.closingM){b.justM=true;b.closingM=false;b.riding=false;if(has("skyGuard")&&carries(b,0))b.parryReady=true}martial.volley(b,e,d,rate);continue}
 b.swings++
@@ -18258,14 +18266,379 @@ if(b.host){
  foeArt({...b.host,x:b.x,y:b.y,step:T*10,swipe:b.anim,flash:0,hp:b.hp,max:b.max});c.restore()
  oval(b.x,b.y-13,4,2,'#d997ff');bar(b.x-4,b.y-17,8,2,b.hp/b.max,'#9bed80');return
 }
-if(b.role===0||preview||b.dead>0||b.jump||b.role===2||buddies.length<70)return sprite(b,preview)
+if(b.role===0||b.role===1||preview||b.dead>0||b.jump||b.role===2||buddies.length<70)return sprite(b,preview)
 let pose=round(b.anim*20),id=[b.role,b.w,b.lv,b.small,b.face,pose,RPG.attr,has('factory'),has('m5')].join(',')
 let a=sprites.get(id)
 if(!a){let old=c;a=document.createElement('canvas');a.width=120;a.height=120;c=a.getContext('2d');c.scale(2,2);sprite({...b,x:22,y:48,hp:b.max,anim:pose/20});c=old;sprites.set(id,a)}
 c.drawImage(a,round(b.x)-22,round(b.y)-48,60,60)
 if(b.hp<b.max)bar(b.x-4,b.y-20,8,2,b.hp/b.max,'#a5ea75')
 }
+;// Local coordinates are individual screen pixels at the native battle zoom.
+// The root of the sprite stays on the ground, and weapons rotate around the grip.
+const wardens=(()=>{
+ const ink='#141822',rim='#2e2130',wood='#734132',oak='#af6037',light='#e5974d',bark='#ffce79'
+ const dark='#26374a',steel='#57748b',edge='#a4d4dc',shine='#f4fff2',gold='#ffce58',bronze='#bc6726',wine='#8b2e26'
+ const herbs=[
+  ['#142d2b','#184538','#25704a','#62a943','#b2de50','#f3ef86'],
+  ['#102c30','#11413b','#12604a','#289b67','#77d868','#d5ff99'],
+  ['#162536','#173348','#1e5664','#238b89','#56cabe','#b3ffdc'],
+  ['#1a203b','#293669','#355d96','#4e9ac6','#82deec','#c2fff1']
+ ]
+ const images=new Map(),quant=(n,d=10)=>round(n*d)/d
+ const E=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+ function twig(x,y,u,v,r,lit){
+  line(x,y,u,v,ink,r+1);line(x,y,u,v,wood,r)
+  line(x,y-1,u,v-1,lit?oak:'#8a4c37',max(0,r-1))
+  line(x-1,y-r,u-1,v-r,lit?light:oak)
+ }
+ function sprig(x,y,f,p){
+  c.save();c.translate(x,y);c.scale(f,1)
+  ingot([-2,1,-4,-3,-2,-7,3,-8,6,-5,7,-2,3,-3,3,0,1,3],p[0])
+  ingot([-2,0,-3,-4,-1,-6,3,-7,5,-4,1,-5,2,-1],p[2])
+  path([-3,-3,-2,-5,0,-6,2,-6,4,-5],p[3],1)
+  path([-3,-4,-1,-6,1,-6],p[4]);box(-2,-6,2,1,p[5])
+  line(-2,-2,-1,-4,p[4]);box(-1,-2,1,2,p[3]);box(2,-4,2,1,p[3])
+  c.restore()
+ }
+ function leaves(x,y,p,w,h){
+  c.save();c.translate(x,y)
+  // Scalloped groups, cutouts and veins with a single upper-left light.
+  oval(0,0,w,h,p[0]);oval(-1,-1,w-1,h-1,p[1])
+  for(const [i,j] of [[w-3,0],[2,1],[-w+3,0],[-1,-h+4]]){
+   oval(i,j,4,3,p[2]);oval(i-1,j-1,3,2,p[3]);box(i-2,j-3,3,1,p[4])
+   line(i+2,j,i,j+2,p[1]);box(i-2,j,1,2,p[4])
+  }
+  sprig(-w+2,1,-1,p);sprig(w-3,0,1,p)
+  c.restore()
+ }
+ function crown(x,y,lv,bow,p,flutter){
+  c.save();c.translate(round(x),round(y))
+  const high=lv>=5
+  for(let f of [-1,1]){
+   c.save();c.scale(f,1)
+   const l=f===1?1:0
+   path([5,-3,10,-9,11+l,-14,12+l,-15],ink,1)
+   path([10,-9,14,-10,16,-13],ink,1)
+   path([5,-3,10,-9,11+l,-14,12+l,-15],light)
+   path([10,-9,14,-10,16,-13],oak)
+   if(high){box(11,-13,2,3,bronze);box(11,-14,2,2,gold);box(12,-15,1,1,W)}
+   c.restore()
+  }
+  leaves(-1,-5,p,10,6)
+  sprig(-10,-1+flutter,-1,p)
+  sprig(9,-2,1,p)
+  if(bow){sprig(-7,-7,-1,p);sprig(-10,-5+flutter,-1,p)}
+  else{sprig(-5,-8+flutter,-1,p);sprig(3,-8,1,p)}
+  if(high){
+   for(let i of [-1,1]){line(i*4,-9,i*6,-16,ink,1);line(i*4,-9,i*6,-16,gold)}
+   oval(0,-12,3,4,ink);oval(0,-13,2,3,bronze);box(-1,-16,2,5,gold);box(0,-16,1,3,shine)
+  }
+  // Carved bark brow, a recessed mask, lit sap in two differently sized eyes.
+  ingot([-9,-3,-4,-6,1,-3,6,-6,10,-3,9,5,5,10,-3,10,-9,4],ink)
+  ingot([-8,-2,-6,-4,-1,0,2,1,8,-4,8,4,5,8,-3,8,-8,3],wood)
+  ingot([-8,-3,-2,-1,2,1,8,-4,7,2,5,5,1,8,-4,4],rim)
+  ingot([-5,-2,2,0,8,-3,7,3,2,5,-5,3],ink)
+  path([-7,-4,-4,-4,1,-1,2,-1,7,-5,9,-5],oak,1)
+  path([-8,-4,-5,-5,-1,-2],bark);line(3,-2,7,-5,light)
+  const eye=bow?'#79ffd9':'#ffee72'
+  box(-4,0,4,3,bow?'#18a696':'#e77517');box(-4,0,3,2,eye);box(-2,1,2,2,eye);box(-3,0,2,1,shine)
+  box(5,0,2,3,eye);box(6,-1,1,2,shine)
+  path([-8,-1,-7,3,-4,5,-3,7],oak,1);line(-7,1,-5,4,light)
+  line(7,3,5,6,light);line(0,5,2,7,oak);line(3,5,3,7,light)
+  if(bow){path([-8,3,-5,6,1,7,7,5],p[2],1);line(-6,5,0,7,p[4])}
+  c.restore()
+ }
+ function torso(x,y,p,lv,bow){
+  c.save();c.translate(round(x),round(y))
+  ingot([-8,-9,5,-9,9,-4,6,3,7,8,1,7,-5,9,-8,7,-6,1,-10,-4],ink)
+  ingot([-7,-7,5,-7,7,-4,4,2,5,6,-1,5,-5,7,-4,1,-8,-3],wood)
+  ingot([-5,-6,0,-4,2,2,1,5,-3,3],oak)
+  path([5,-5,3,0,4,4],light);line(-6,-2,-5,1,light)
+  path([-6,3,0,4,5,2],rim,1);path([-6,3,0,4,5,2],bronze)
+  line(-5,-6,4,1,p[1],1);line(-5,-5,3,1,p[4])
+  dot(0,1,2,ink);dot(0,1,1,lv>=3?gold:light);dot(0,0,0,shine)
+  if(bow||lv>2){
+   path([-8,-5,-1,-3,5,-3,7,-5],p[0],2)
+   path([-8,-6,-2,-4,4,-4,7,-5],bow?p[3]:'#a73628',1)
+   path([-8,-7,-2,-5,4,-5],bow?p[5]:'#ff9753')
+  }
+  c.restore()
+ }
+ function foot(x,y,u,v,lit){
+  const k=lit?oak:wood,m=lit?light:oak
+  const knee=round(.5*(u+x)+2),j=round(.55*y+.45*v-1)
+  path([x,y,knee,j,u,v-3],ink,3);path([x,y,knee,j,u,v-3],k,2)
+  path([x-1,y-1,knee-1,j,u-1,v-3],m)
+  box(u-3,v-4,7,5,ink);box(u+3,v-2,3,3,ink)
+  box(u-2,v-4,5,4,wood);box(u-1,v-3,5,2,k)
+  box(u+2,v-2,2,2,m);box(u-2,v-2,2,2,m);box(u,v-4,2,2,k)
+ }
+ function fist(x,y,lv,back){
+  oval(x,y,4,4,ink);box(x-3,y-2,7,5,wood);box(x-2,y-3,5,4,back?oak:light)
+  for(let i=-2;i<=2;i+=2){box(x+i,y-2,1,4,oak);box(x+i,y-2,1,1,bark)}
+  box(x-3,y,3,2,light);box(x-2,y,2,1,bark)
+  if(lv>=4)line(x-2,y+2,x+2,y+2,gold)
+ }
+ function arm(a,b,p,lv,back=false,branch=false){
+  const [x,y,u,v,h,k]=a
+  const r=branch?2:3
+  path(a,ink,r+1);path(a,wood,r);path([x,y-1,u,v-1,h,k-1],back?'#8e4e37':oak,r-1)
+  path([x-1,y-2,u-1,v-2,h-1,k-2],back?oak:light)
+  path([x,y+1,u,v+1,h,k+1],rim)
+  if(branch){
+   twig(u,v,u-5,v-3,1,true);sprig(u-5,v-1,-1,p)
+   path([u,v,h,k],p[3]);line(u,v-1,u-1,v+2,p[4])
+  }else{
+   oval(x,y,5,4,ink);oval(x,y-1,4,3,p[2]);line(x-3,y-2,x,y-3,p[4],1)
+   if(lv>=3){path([x-4,y,x,y+2,x+3,y+1],bronze,1);line(x-3,y,x,y+2,gold)}
+  }
+  const t=Math.atan2(k-v,h-u),dx=cos(t),dy=sin(t),cx=h-4*dx,cy=k-4*dy
+  line(cx-3*dy,cy+3*dx,cx+3*dy,cy-3*dx,ink,1)
+  line(cx-3*dy,cy+3*dx,cx+3*dy,cy-3*dx,lv>=2?gold:bark)
+ }
+
+// A weapon is painted once in grip coordinates. Nearest-neighbour rotation keeps
+// the bevel and wrapped hilts crisp even on the half-size battlefield sprites.
+ const kit=new Map()
+ function handle(len,end=5){
+  box(-2,-len,5,len+end,ink);box(-1,-len,3,len+end-1,wood);box(-1,-len,1,len+end-1,light)
+  for(let y=-len+3;y<end-1;y+=4)line(-1,y,1,y-1,bronze)
+  box(-1,end-3,3,2,gold);box(-1,end-3,1,1,shine)
+ }
+ function blade(arc){
+  handle(8,7)
+  const a=arc?'#29e7fe':edge,b=arc?'#0d94c5':steel
+  if(arc)box(-5,-28,11,23,'#60ffff50')
+  ingot([-4,-7,-4,-21,0,-29,4,-21,4,-7,0,-4],ink)
+  ingot([-3,-7,-3,-20,0,-26,3,-20,3,-7],b)
+  ingot([-3,-20,0,-26,0,-8,-3,-6],a)
+  path([-3,-8,-3,-20,0,-26,2,-21],shine);line(0,-21,0,-9,shine);line(3,-20,3,-9,a)
+  ingot([-7,-10,-3,-8,3,-8,7,-10,6,-5,0,-3,-6,-5],ink)
+  path([-5,-8,-4,-6,4,-6,5,-8],bronze,1);line(-5,-7,5,-7,gold)
+  dot(0,-6,2,rim);dot(0,-6,1,arc?a:'#f55035');box(-1,-7,1,1,shine)
+ }
+ function maul(jet){
+  handle(21,6)
+  const k=jet?'#75eeff':gold
+  ingot([-12,-24,-9,-27,-5,-27,-4,-25,4,-25,5,-27,9,-27,12,-24,12,-14,9,-11,5,-11,4,-13,-4,-13,-5,-11,-9,-11,-12,-14],ink)
+  box(-8,-24,17,11,dark);box(-7,-23,15,7,steel);box(-7,-24,15,2,edge)
+  for(const j of [-9,6]){
+   box(j-1,-25,5,13,ink);box(j,-25,4,12,steel);box(j,-25,3,10,edge)
+   box(j,-25,3,2,shine);box(j,-15,4,2,dark);box(j+1,-17,3,1,steel)
+  }
+  box(-2,-25,5,12,bronze);box(-2,-24,3,10,k);box(-1,-24,2,2,shine)
+  oval(0,-19,4,4,dark);oval(0,-19,3,3,ink);oval(0,-19,2,2,bronze);dot(0,-19,1,k);dot(-1,-20,0,shine)
+  if(jet){box(-14,-24,5,10,ink);box(-13,-23,3,8,'#b95435');box(-13,-22,2,6,gold)}
+ }
+ function guard(flag,spikes,energy){
+  const k=flag===1?'#3cf3ff':flag===2?'#ff7132':gold
+  ingot([-10,-10,0,-15,10,-10,10,3,7,9,0,14,-7,9,-10,3],ink)
+  ingot([-9,-9,0,-13,9,-9,9,2,6,8,0,12,-6,8,-9,2],bronze)
+  ingot([-8,-9,0,-12,8,-9,8,3,5,7,0,10,-5,7,-8,3],dark)
+  ingot([-7,-8,0,-11,0,9,-5,6,-7,1],steel)
+  path([-9,0,-9,-9,0,-13,9,-9],k);line(-7,-8,-1,-11,edge);line(-6,7,0,11,k)
+  path([-7,-4,0,-1,7,-4,0,6,-7,-4],ink,1);path([-6,-4,0,-1,6,-4,0,5,-6,-4],k)
+  oval(0,-1,4,4,rim);oval(0,-1,3,3,k);dot(0,-1,1,'#22716e');box(-1,-2,2,1,shine)
+  for(const f of [-1,1]){dot(6*f,-7,1,ink);dot(6*f,-7,0,shine);dot(5*f,4,0,edge)}
+  if(spikes)for(const j of [-7,0,6]){ingot([8,j-3,15,j,8,j+3],ink);line(8,j-1,12,j,shine);line(8,j,11,j,edge)}
+  if(flag===1)box(6,3-2*energy,2,2*energy,k)
+ }
+ function pike(ext,fire){
+  const y=-24-ext,k=fire?'#ff923b':'#ff5346'
+  handle(-y,11);box(-2,y,5,5,bronze);box(-1,y+1,2,3,gold)
+  ingot([-5,y,0,y-13,5,y,0,y+2],ink);ingot([-3,y-1,0,y-10,3,y-1,0,y+1],steel)
+  path([-3,y-1,0,y-10,0,y],shine);line(1,y-4,3,y-1,edge)
+  ingot([-2,y,-4,y+4,-10,y+6,-7,y+6,-10,y+10,-2,y+6,2,y+1],wine)
+  path([-8,y+6,-4,y+5,-2,y+2],k,1);box(-3,y,6,2,k);box(-2,y,3,1,gold)
+ }
+ function lash(h,thorn){
+  handle(10)
+  const pts=[0,-6,-2*h,-13,3-6*h,-18,10-12*h,-16-6*h,15-15*h,-20-10*h,14-12*h,-26-14*h,9-7*h,-27-19*h]
+  path(pts,ink,2);path(pts,'#219758',1);path(pts,'#b7f15a')
+  for(let j=4;j<pts.length;j+=4){
+   const x=pts[j],y=pts[j+1]
+   ingot([x-2,y+1,x+1,y-2,x+5,y-1,x+1,y+2],thorn?shine:gold)
+  }
+ }
+ function weapon(w,x,y,a,b,hit,off){
+  if(w===-1||b.blink&&w===0)return
+  const ext=w===3&&has('skewer')?8+min(15,4*max(0,run.count-1)):0
+  const flag=w===2?has('battery')?1:learned('flameShield')?2:0:0
+  const charge=flag===1?round(4*clamp((b.energy||0)/(.22*b.max),0,1)):0
+  const key=[w,has('laserOak'),has('jetMaul'),flag,charge,has('w2_1'),ext,has('ammoTip'),w===5?hit:0,has('thorns')].join()
+  let img=kit.get(key)
+  if(!img){
+   const old=c;img=document.createElement('canvas');img.width=48;img.height=80
+   try{
+    c=img.getContext('2d');c.translate(24,64)
+    if(w===0)blade(has('laserOak'))
+    if(w===1)maul(has('jetMaul'))
+    if(w===2)guard(flag,has('w2_1'),charge)
+    if(w===3)pike(ext,has('ammoTip'))
+    if(w===5)lash(hit,has('thorns'))
+   }finally{c=old}
+   rememberPose(kit,key,img,36)
+  }
+  c.save();c.translate(round(x),round(y));c.rotate(a)
+  if(w===1&&has('mass')){const z=min(1.8,1+Math.log1p(RPG.weight||0)*.14);c.translate(0,-19);c.scale(z,z);c.translate(0,19)}
+  if(w===2&&off)c.scale(-1,1)
+  c.drawImage(img,-24,-64)
+  if(w===1&&has('jetMaul')&&hit>.4){line(-14,-19,-14-12*hit,-19,'#f55027',2);line(-14,-19,-14-10*hit,-19,gold,1)}
+  c.restore()
+ }
+ function bow(x,y,draw,aim,shot,p,lv){
+  const laser=learned('laserArcher'),gunner=has('factory')
+  if(laser||gunner){
+   c.save();c.translate(x,y);c.rotate(aim)
+   if(gunner){gun(-2,1);if(has('m5'))gun(-2,-7)}
+   else{box(-3,-5,23,10,ink);box(0,-4,17,8,steel);box(3,-3,17,5,dark);box(5,-2,15,2,'#67f5ff');box(0,-4,10,1,shine)}
+   if(shot){dot(19,0,3,gold);dot(20,0,2,shine)}
+   c.restore();return
+  }
+  const pt=(u,v)=>[x+round(u*cos(aim)-v*sin(aim)),y+round(u*sin(aim)+v*cos(aim))]
+  const pull=-7-12*draw
+  for(const f of [-1,1]){
+   const u=-7-4*draw,v=f*(18-2*draw)
+   line(...pt(u,v),...pt(pull,0),edge)
+   const shape=[...pt(0,0),...pt(0,f*7),...pt(u+2,v-f*5),...pt(u,v),...pt(u+2,v+f*2)]
+   path(shape,ink,2);path(shape,bronze,1);path(shape,lv>=4?herbs[2][4]:gold)
+   line(...pt(u+1,v-f*3),...pt(u,v),shine)
+   dot(...pt(0,6*f),1,p[3]);dot(...pt(0,6*f),0,shine)
+  }
+  if(!shot){
+   const n=pull+26
+   line(...pt(pull,0),...pt(n,0),ink,1);line(...pt(pull,0),...pt(n,0),bark)
+   ingot([...pt(n+4,0),...pt(n-2,-3),...pt(n-1,0),...pt(n-2,3)],arrowColors[RPG.attr]||shine)
+   for(const f of [-1,1])line(...pt(pull,f*2),...pt(pull+4,0),p[4])
+  }
+ }
+
+// Use the combat clocks, including the period of the individual weapon.
+ // A fast swing has the same contact frame as a slow one but a shorter recovery.
+ function action(b,w,f,bowman){
+  const h=bowman?null:b.hands?.[w],hold=w===3&&(b.charging||b.caught?.some(e=>e.captive===b&&e.hp>0))
+  const t=timer-(bowman?b.looseAt:h?.hitAt),d=h?.period||.7,tail=min(d*.53,w===1?.41:bowman?.22:.28)
+  const remaining=bowman?b.cd:h?.until-timer
+  const attacking=b.mark?.hp>0&&dist(b.mark,b)<(bowman?bowReach()*(b.tower?1.65:1):attackReach(b))+6
+  const pitch=(hold?b.aimM:bowman?b.bowPitch:h?.angle)||0
+  const aim=quant(.72*Math.atan2(sin(pitch),max(.5,f*cos(pitch))),5)
+  if(t>=0&&t<tail){
+   const back=quant(E(t/tail,.06,1)),follow=quant(E(t/tail,0,.26)*(1-E(t/tail,.29,1)))
+   return [0,hold?1:1-back,hold?0:follow,aim]
+  }
+  if(hold)return [0,1,0,aim]
+  if(!attacking||!Number.isFinite(remaining)||remaining<=0)return [0,0,0,aim]
+  const prep=min(d*.42,w===1?.34:.24),snap=min(prep*.4,bowman?.025:w===1?.095:.069)
+  const release=quant(E(remaining,snap,0))
+  return [quant(E(remaining,prep,snap)*(1-release)),bowman?0:release,0,aim]
+ }
+ function model(b,p,lv,arch,ids,acts,s,walk,dy,bob,flutter){
+  const [wind,hit,follow]=acts[0],third=ids.length>2
+  const thrust=arch?0:hit*4+follow*2-wind*3
+  const body=round(thrust-s*1.5),height=round(bob+dy+follow*2+wind)
+  const x=body,y=-15+height,face=x+round(2+thrust*.48+1.2*s),eyes=y-12+round(follow-wind)
+  const rear=ids.length>1
+  function hand(i){
+   const id=ids[i]??-1,[r,h,v,aim]=acts[i]||[0,0,0,0]
+   const shield=id===2,pole=id===3,hvy=id===1
+   let u,j,a,chain
+   // The rear limb follows the back of the body, then extends over the crown.
+   if(i===2){
+    u=x+round(-18-4*r+30*h+9*v)
+    j=y+round(-28-3*r-5*h+7*v+flutter)
+    a=(pole?.9:.25)+h*(pole?.91:1.70)+v*.29-r*.69+aim*h
+    const elbow=x-23+round(h*9)
+    chain=[x-4,y+2,x-16,y-4,elbow,y-15]
+    path(chain,ink,4);path(chain,wood,3);path(chain,oak,1)
+    arm([x-16,y-4,elbow,y-15,u,j],b,p,lv,true,true)
+   }else if(i===1){
+    // Wide open at rest. The second shoulder drops and sweeps under the guard.
+    u=x+round(-16+s*3+((shield?7:28)*h)-r*5+v*6)
+    j=y+round(1+2*walk-3*h-5*r-2*v)
+    a=shield?-.12+.16*h:pole?-.64+2.1*h+v*.24-r*.5: -.52+2.01*h+v*.48-r*.8
+    if(!shield)a+=h*aim*.66+s*.11
+    arm([x-6,y-2,x-13+round(h*12),y+5-round(4*r),u,j],b,p,lv,true)
+   }else{
+    u=x+round(15+(pole?10:7)*h-5*r-s*3-3*v)
+    j=y+round(1-10*r-h*(hvy?3:4)+v*3-2*walk+aim*h*6)
+    a=shield?.08-.18*h:pole?.85+.71*h+.05*v-r*.47:.32+(hvy?1.24:1.18)*h+.52*v-r*1.12
+    if(!shield)a+=h*aim-.14*s
+    if(id===5)a-=.36*h
+    arm([x+6,y-2,x+10+round(h*3),y+4-round(7*r+h*5),u,j],b,p,lv)
+   }
+   if(!shield&&h>.4&&!pole&&id!==-1){
+    const l=hvy?21:26,arc=[u+round(l*sin(a-.87)),j-round(l*cos(a-.87))]
+    for(let k=3;k>=0;k--){let t=a-k*.22;arc.push(u+round(l*sin(t)),j-round(l*cos(t)))}
+    path(arc,'#ffd77858',2);path(arc,'#fff2b7d0')
+   }
+   if(!shield)weapon(id,u,j,a,b,h,i===1)
+   fist(u,j,lv,i===1)
+   if(shield)weapon(id,u,j,a,b,h,i===1)
+  }
+  if(third)hand(2)
+  if(arch){
+   box(x-14,y-7,9,12,ink);box(x-13,y-6,7,10,wood);box(x-13,y-4,7,2,bronze)
+   for(let q=0;q<3;q++){
+    const u=x-17+q*3,v=y-11-q*2
+    line(u,v,u+4,y-7,bark);line(u-1,v-2,u+1,v,ink,1);line(u-1,v-2,u+1,v,p[4])
+   }
+  }
+  for(let side of [1,-1]){
+   const fx=side*(4+round(s*8))+round(-side*wind)
+   const fy=-1-round(max(0,-side*walk)*5)-(side>0?1:0)
+   foot(side*3+round(x*.42),y+6,fx,fy,side<0)
+  }
+  torso(x,y,p,lv,arch)
+  if(!arch){
+   if(rear)hand(1)
+   else{
+    const h=x+round(-12+s*4+4*wind-2*hit),j=y+round(3-4*wind+2*walk)
+    arm([x-6,y-2,x-10,y+4,h,j],b,p,lv,true);fist(h,j,lv,true)
+   }
+  }
+  crown(face,eyes,lv,arch,p,flutter)
+  if(arch){
+   const aim=acts[0][3],draw=wind,shot=hit>.2
+   const u=x+round(15+2*draw-2*hit),j=y-2+round(aim*8+walk)
+   arm([x+6,y-2,x+10,y+round(1+aim*4),u,j],b,p,lv)
+   const rx=x+round(7-12*draw-9*hit),ry=y-1+round(aim*(2-7*draw))
+   arm([x-6,y-2,x-11-round(3*draw),y+3-round(4*draw),rx,ry],b,p,lv,true)
+   bow(u,j,draw,aim,shot,p,lv);fist(rx,ry,lv,true);fist(u,j,lv)
+  }else hand(0)
+ }
+ function paint(b,preview){
+  const f=b.face||1,lv=b.lv||0,arch=b.role===1
+  const list=b.weapons||RPG.weapons,w=list.find(i=>i!==2)??list[0]??-1
+  const ids=arch?[-1]:[w,...list.filter(i=>i!==w).sort((i,j)=>(j===2)-(i===2))].slice(0,3)
+  const acts=ids.map(i=>action(b,i,f,arch))
+  const phase=round((b.gait||0)*24/(pi*2))*(pi*2/24),wt=quant(b.walkWeight||0,4)
+  const dir=f*(b.strideDir||f),s=quant(cos(phase)*wt*dir),walk=quant(sin(phase)*wt)
+  const dy=round(-abs(walk)*2),bob=wt?0:round(sin(T*3+(b.i||0))*.66),flutter=round(sin(T*5+(b.i||0))*1.1)
+  const p=herbs[arch?3:lv>=5?2:lv>=2?1:0]
+  const key=[lv,arch,ids,acts,s,walk,bob,flutter,RPG.attr,has('factory'),has('m5'),learned('laserArcher'),has('laserOak'),has('jetMaul'),has('mass')?RPG.weight:0,has('skewer')?run.count:0,has('ammoTip'),has('battery'),learned('flameShield'),has('w2_1'),has('thorns'),round(4*clamp((b.energy||0)/(.22*b.max)||0,0,1)),!!b.blink,redInk].join('|')
+  let pic=images.get(key)
+  const wide=ids.length>2||ids.includes(3)&&has('skewer')
+  const ax=wide?96:68,ay=ids.length>2?116:76
+  if(!pic){
+   const old=c;pic=document.createElement('canvas');pic.width=ax*2;pic.height=ay+32
+   try{
+    c=pic.getContext('2d');c.imageSmoothingEnabled=false;c.translate(ax,ay)
+    model(b,p,lv,arch,ids,acts,s,walk,dy,bob,flutter)
+   }finally{c=old}
+   rememberPose(images,key,pic,260)
+  }
+  const z=(preview?(ids.length>2?.88:1.26):.5)*(b.small?.72:1)
+  oval(b.x,b.y,12*z,3*z,'#101b29aa')
+  c.save();c.translate(round(b.x),round(b.y-(b.jump?65*sin(pi*b.jump.t/.58):0)));c.scale(f*z,z)
+  if(!preview&&!arch)martial.ride(b)
+  c.imageSmoothingEnabled=false;c.drawImage(pic,-ax,-ay);c.restore()
+  if(!preview&&b.hp<b.max)bar(b.x-5,b.y-(ids.length>2?80:46)*z,10,2,b.hp/b.max,'#a5ea75')
+ }
+ return {paint}
+})()
+
 function sprite(b,preview=false){
+if((b.role===0||b.role===1)&&!(b.dead>0))return wardens.paint(b,preview)
 let {x,y,w,lv,role,small}=b,g=role===2,bow=role===1,gunner=bow&&has('factory'),t=b.blink?0:sin(pi*b.anim/.3),stage=min(4,floor(lv/3)+(lv===7?1:0)),k=['#86c343','#51d284','#5abcd4','#bd89ff','#ffcc43'][stage]
 if(g)k=['#b5bdc2','#f18642','#a0e855','#cd79f8','#8eb0cd','#73f4ff'][RPG.form]||'#b0dc54'
 
@@ -18355,6 +18728,7 @@ let chosen=0,puffs=[],listOpen=false
 function capacity(){return min(12,3+floor((run.lv-1)/2))+(twenty.has("land")?2:0)}
 // Once a build has enough supply, leave room for other varieties. Existing fruit stays on its branch.
 function inSeason(t){
+ if(t===8)return wantsRange()
  let stock=run.orchard?.reduce((n,f)=>n+(f&&(f.type===t||f.m===7&&f.other===t)?1:0),0)||0
  if(t===7)return run.guns>0&&run.guns+2*stock<16
  if(t===3)return has('army')&&run.trees+run.bows-(run.levelRecruits||0)+stock*2<12
@@ -21084,6 +21458,7 @@ function volley(b,e,base,rate){
   let d=base*12*([1.15,1.6,.5,1,0,.67][w]||1)*(b.lv===7?1.15:1)
   let q=e.hp>0?e:nearest(b,en,v=>troopTarget(b,v)&&dist(v,b)<=attackReach(b))
   if(!q)q=e
+  clock.hitAt=timer;clock.period=b.cd;clock.angle=angle(b,q)
   attack(b,q,d,w,first)
   first=false
  }
@@ -24435,16 +24810,64 @@ function grasped(e){let a=combat()?.pose;return a?.list&&!a.hit&&a.list.includes
 
 
 return {podTip,budArc,budRocket,minion,skin,perch,squirrel,squirrels,nut,grasped,shareTreeHit,bossTouch,clearBoss,state,fork,allowed,prune,gate,glowRank,migrate,types,progress,begin,closeNight,perFrame,giantStep,minionStep,wound,react,rooted,aura,confused,onKill,flame,hp,power,reach,scale,paint,drawTop,drawGround,got,defs,hud,world}})()
+// One free recovery per run, after any already owned life-saving effects.
+function openNextGrowth(){
+ const r=run
+ twenty.reward()
+ if(r.night===19)r.warning=3.7
+ nav(null);go('roots')
+}
+function useGrowthRing(){
+ const r=run
+ if(mode!=='night'||r.intro||r.night>=20||r.plan.boss||r.escapeNight)return false
+ r.escapeNight=r.night
+ r.hurt=true;r.hp=r.max;r.shield=0;r.rate=r.baseRate;r.shown=r.lv
+ // No kill or experience for survivors. End-of-night companions keep their normal state.
+ if(!finish){fusion.finish();titans.closeNight();prepareFoundry()}
+ r.eggs=[];r.weather=[];r.mist=[];r.tech.shells=[];r.tech.cloud=[]
+ en=[];shots=[];flying=[];events=[];battleDebt=0
+ openNextGrowth()
+ return true
+}
+function ringHud(){
+ if(run.intro)return
+ const boss=run.night>=20,spent=!!run.escapeNight
+ const ink=boss?'#ffb284':spent?'#acbab0':'#d4f597'
+ tile(515,10,55,21,'#112a28ee',boss?'#a45040':spent?'#496560':'#7d9564')
+ if(!spent&&!boss){
+  oval(526,21,7,7,'#573021');oval(526,21,6,6,'#e5a555')
+  oval(526,21,4,4,'#9b5124');oval(526,21,3,3,'#ffe6a4');dot(526,21,1,'#713d23')
+  line(527,18,530,15,'#50863d',1);box(529,14,4,2,'#ade275')
+ }
+ txt(boss?'首领决战':spent?'年轮已用':'年轮 1',boss||spent?542:550,21,10,ink)
+}
+// Keep existing fruit. Stop generating range only once the shortest ranged line
+// can reach the last tenth of the playable lane, measured from the tree front.
+function wantsRange(){
+ const r=run,reach=(640-95)*.90
+ let ranged=false
+ if(r.bows){ranged=true;if(bowReach()<reach)return true}
+ if(learned('canopy')||twenty.root()){ranged=true;if(baseReach*(1+r.rangeBoost)<reach)return true}
+ if(titans.state()?.kind===2){ranged=true;if(titans.reach()<reach)return true}
+ for(const i of new Set(r.tech.guns.map(g=>g.i))){
+  if(![0,4,5,6,7].includes(i))continue
+  ranged=true
+  if(turretRange(i).radius<reach)return true
+ }
+ return !ranged
+}
+
 function resolveTreeDeath(){
  if(run.hp>0||finale27)return false
  if(mode==='end')return true
  if(twenty.rescue())return false
  if(run.life>0){run.life--;run.hp=run.max*.2;return false}
+ if(useGrowthRing())return true
  end(false)
  return true
 }
 function treeBlow(e,d,bossCap=.085,direct=false){
-if(mode==='end')return
+if(mode!=='night')return
 if(!direct&&rampart.hit(e,d,e.y,e.x>180&&e.type!==3))return
 if(!direct&&buddies.some(presentDefender))return
 if(e.blindWild>timer||sprigs.cover(e,d,direct))return
@@ -24457,7 +24880,7 @@ if(r.hp<r.max*.25&&!r.rescued&&val('绝境')){r.shield+=30;r.rescued=true}
 if(forgeState().recoveredShield)forgeState().recoveredShield=max(0,forgeState().recoveredShield-hit)
 r.hp=max(0,round((r.hp-max(0,hit-r.shield))*100)/100);r.shield=max(0,r.shield-hit);damage(e,r.thorns*(L[24]&&inside(e)?3:1));if(L[14]&&r.tech.burst<=0&&r.guns){r.tech.burst=1;launch({...r.tech.guns[0],i:3},e,42)};if(L[34])spike(e.x,e.y);if(r.hp<=0)resolveTreeDeath()}}
 function tick(dt){
-if(run.intro||emberHost.film||twenty.modal())return;if(run.faction!==4)eggTick(dt)
+if(mode!=='night'||run.intro||emberHost.film||twenty.modal())return;if(run.faction!==4)eggTick(dt)
 let r=run,n=r.night,L=r.links;timer+=dt;cd-=dt;gunCD-=dt
 r.rate=r.baseRate+((timer<5?val('开场'):0)+(r.fastUntil>timer?5:0)+(val('连速')?min(4,floor(timer/3)):0))/100
 r.hp=min(r.max,r.hp+r.max*val('自愈')*dt/1000)
@@ -24497,6 +24920,7 @@ if(r.faction===2)mill.check()
 if(r.faction===3)colony.check()
 if(r.faction===0)shoal.check()
 if(r.faction===1)emberHost.check()
+if(mode!=='night')return
 
 
 
@@ -24509,7 +24933,7 @@ if(!shoal.pending()&&!emberHost.pending()&&!mill.pending()&&!flock.pending()&&sp
 if(!finish){fusion.finish();titans.closeNight();r.oldLv=r.shown;prepareFoundry()}
 finish+=dt;let f=min(1,finish/1.1);f=f*f*(3-2*f)
 r.shown=round(r.oldLv+(r.lv-r.oldLv)*f)
-if(finish>1.27){r.rate=r.baseRate;if(n===20)return end(true);twenty.reward();if(n===19)r.warning=3.7;nav(null);go('roots')}}}
+if(finish>1.27){r.rate=r.baseRate;if(n===20)return end(true);openNextGrowth()}}}
 function field(){
 let r=run;battleLand();if(r.faction===2&&!r.intro)mill.land();
 if(r.faction===4&&!r.intro)flock.land()
@@ -24578,7 +25002,7 @@ greenArt();twenty.fx();fusion.art();slashArt();weatherFX();eggArt();renderAmmo()
 if(r.faction===0&&r.chief?.cutlassCast)shoal.throwArt(r.chief)}
 function hud(){battleLabel();if(run.faction===3)colony.hud();
 let r=run;tile(10,8,178,28);txt('Lv.'+r.lv,32,22,11,G);bar(54,14,123,9,r.hp/r.max,'#c94e46');bar(54,26,123,4,r.xp/(9+r.lv),'#a0dd65');txt(Math.ceil(r.hp)+' / '+r.max,113,18,9)
-twenty.waveText();wallMeter()
+twenty.waveText();wallMeter();ringHud()
 if(r.shield>0&&hasTech('laserShield'))box(55,23,round(121*min(1,r.shield/r.max)),2,'#72faff')
 if(!paused){autoAttackButton();arcanaButton();sprigs.hud()}
 if(r.awards['1_25']&&!fusion.main()){bar(13,66,74,5,clamp(1-r.railCD/8,0,1),cold);if(r.beam)box(14,67,72,3,W)}
@@ -24628,6 +25052,7 @@ if(mode==='end'&&run.win)return victory27()
 let r=run;box(0,0,640,360,'#0e1927b0');tile(142,51,356,256)
 txt(paused?'暂停':r.win?'二十夜守成':'守夜结束',320,77,18,G)
 txt('难度 '+r.difficulty+'    第 '+r.night+' 夜    巨树 '+r.lv+' 级    击败 '+r.kills,320,105,11)
+if(paused)txt(r.night===20?'首领决战 · 无法使用年轮':r.escapeNight?'第 '+r.escapeNight+' 夜已消耗年轮':'年轮 × 1 · 失守时回满生命，进入次日',320,196,10,'#c0f2ac')
 txt(r.active.map(i=>clan[i]).join(' · '),320,126,11);Object.keys(r.links).forEach((k,i)=>txt(mix[k],320,147+i*12,10,G))
 txt(paused?'树人 '+buddies.length+'   机械炮台 '+r.guns+(learned('canopy')?'   枝繁叶茂 '+r.green.size+' 项':''):'种子 +'+r.reward,320,paused?216:239,11,G)
 if(paused){drawVolume();fairy.controls(51)}
@@ -25722,7 +26147,7 @@ const twenty=(()=>{
   const n=run.night,s=state()
   points=growths[n-1];s.extra=0
   if(!run.plan.elite)return
-  s.souls.push(s.elites[n])
+  if(run.escapeNight!==n)s.souls.push(s.elites[n])
   let list=pools[n===5?0:6]
   if(n===10){
    let scores=[run.trees?RPG.up+1:0,RPG.giants?RPG.big+3:0,run.bows?RPG.arch+1:0,(run.guns||hasTech('fort1'))?run.counts[1]+1:0,learned('canopy')?run.counts[3]+1:0]
@@ -25744,7 +26169,7 @@ const twenty=(()=>{
   const s=state()
   if((s.light+=n)>=12){
    s.light-=12
-   const f={type:pick([0,1,4,6,8]),m:0,q:0,g:0,age:0}
+   const f={type:pick(wantsRange()?[0,1,4,6,8]:[0,1,4,6]),m:0,q:0,g:0,age:0}
    f.g=need(f);rewardFruit(f,f.type);note('光合作用 · '+fruits[f.type][0])
   }
  }
@@ -25920,7 +26345,7 @@ const twenty=(()=>{
   if(has('spirit')){let x=103,y=135+5*sin(timer*4);oval(x,y,9,9,'#7bffbe48');oval(x,y,5,5,'#65dfcc');dot(x-1,y-1,2,W)}
   for(const g of combat.copies||[]){c.save();c.globalAlpha=.72;drawMount(g,g.x,g.y);c.restore();oval(g.x,g.y+5,8,1,'#67ffff99')}
   if(has('mirror')||combat.ghost>timer)for(const b of buddies)if(living(b)&&(b.role===1&&has('mirror')||b.role===2&&combat.ghost>timer)){
-   c.save();c.globalAlpha=.36;c.translate(-10,-6);drawBuddy(b,true);c.restore()
+   c.save();c.globalAlpha=.36;c.translate(-10,-6);drawBuddy(b,b.role!==1);c.restore()
   }
  }
  function waveText(){
@@ -25956,7 +26381,7 @@ const twenty=(()=>{
  function modal(){
   if(overlay)return overlay
   const s=state()
-  if(mode==='roots'&&s?.draft&&!travel&&!dialog)return {title:['','生长强化','流派强化','传说强化'][run.night/5],hint:'第 '+run.night+' 夜精英已击败   ·   选择一项，持续至本局结束',ids:s.draft}
+  if(mode==='roots'&&s?.draft&&!travel&&!dialog)return {title:['','生长强化','流派强化','传说强化'][run.night/5],hint:run.escapeNight===run.night?'年轮已消耗，巨树恢复满血   ·   选择一项强化': '第 '+run.night+' 夜精英已击败   ·   选择一项，持续至本局结束',ids:s.draft}
  }
  function press(){const b=buttons.find(b=>over(b.x,b.y,b.w,b.h));if(b)b.f()}
  function back(){if(overlay?.plant)return start();buttons=[];overlay=null}
@@ -28338,7 +28763,7 @@ function fruit(x,y,m=1,extra=false){
  if(!extra&&has('连年丰收')&&j%6===0)delay(.42,()=>fruit(x,y,.5,true))
  if(!extra&&twenty.has('windfall')&&a.free<2&&random()<.06)delay(.66,()=>{
   if(a.free>=2)return
-  a.free++;const type=pick([0,1,4,6,8,0,1,4,6,8,2]),f={type,q:0,m:0,age:0}
+  a.free++;const type=pick(wantsRange()?[0,1,4,6,8,0,1,4,6,8,2]:[0,1,4,6,0,1,4,6,2]),f={type,q:0,m:0,age:0}
   const bonus=rewardFruit(f,type);if(type===1)run.baseRate+=bonus/100
   events('plus',x,y,1.25,14,{label:run.harvest.at(-1),fruit:true})
  })
