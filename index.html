@@ -1062,7 +1062,7 @@ function writeCheckpoint(){
  }
  let data={...rest,nodes:nodes.map(pack),green:[...run.green],
  tech:{...tech,got:[...tech.got],cloud:[],shells:[],guns:tech.guns.map(({i,q,slot})=>({i,q,slot}))}}
- let snap={version:1,rules:'grove20',tag:Date.now()+'-'+(++saveSequence),phase:mode,data,army:RPG,skills:runSkills,points,
+ let snap={version:1,rules:'grove203',tag:Date.now()+'-'+(++saveSequence),phase:mode,data,army:RPG,skills:runSkills,points,
  selected:all.indexOf(selected),view,chosen,breed,breeding,roster,listOpen,speed,
  pan:mapMove?{...mapMove,time:T-mapMove.time}:null,
  growing:growing?{i:all.indexOf(growing.o),t:growing.t}:null}
@@ -1086,7 +1086,7 @@ function saveRun(){
 }
 function continueRun(){
  let s=readCheckpoint()
- if(s&&s.rules!=='grove20'){location.replace(s.rules?'./season30.html':'./classic.html');return}
+ if(s&&s.rules!=='grove203'){location.replace(s.rules==='grove20'?'./season20.html':s.rules?'./season30.html':'./classic.html');return}
  if(!s){checkpoint=null;note('无法读取存档');return}
  let r=s.data
  try{
@@ -1100,6 +1100,7 @@ function continueRun(){
  if(!book[base]||!lineNames[o.specRole]||!/^\d$/.test(stat))throw Error()
  specialise(base,o.specRole,+stat)
  }
+ if(o.bud&&/^芽修(leaf|wood|bombard|vine|rind)_\d+_[012]$/.test(o.verd))greenBook[o.verd]={label:o.label,desc:o.desc}
  if(o.id&&!book[o.id]||o.verd&&o.verd!=='colony'&&!greenBook[o.verd]||o.t===2)throw Error()
  o.kids.forEach(restoreNode)
  }
@@ -1807,7 +1808,7 @@ function backLane(){
  }
 }
 function fieldEnemy(e){
- const z=martial.enemyHeight(e)+(e.titanLift>timer?17*sin(Math.PI*(e.titanLift-timer)/.39):0)
+ const z=sprigs.lift(e)+(e.liftVine||0)+martial.enemyHeight(e)+(e.titanLift>timer?17*sin(Math.PI*(e.titanLift-timer)/.39):0)
  if(z>0){oval(e.x,e.y,5,2,'#14202c88');c.save();c.translate(0,-round(z))}
  foeArt(e)
  if(z>0)c.restore()
@@ -1939,11 +1940,11 @@ function railContact(e,origin,dx,dy,width){
 }
 function railTick(dt){
  let r=run,g=r.woodland
- if(r.awards['3_25']&&timer>=(g.flush||6)&&!finish){
- g.flush=timer+6
- let u=g.lastX||260,v=g.lastY||184
- for(let i=-2;i<=2;i++){shootLeaf(u,v+15*i,i+2,1);spike(u+20*i,v,i<0?-1:1,1.25,1.35,'wave')}
- }
+
+
+
+
+
  if(finish)r.beam=null
  if(!r.awards['1_25']||finish||fusion.main())return
  if(timer-(forgeState()?.chargeAt??-99)<3.5){r.beam=null;return}
@@ -2998,7 +2999,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.2'
+const gameVersion='20.3'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3138,7 +3139,7 @@ if(!difficultyOpen){
 if(checkpoint&&!difficultyOpen){
  tile(432,194,188,53,'#102729ed','#799579')
  txt(stageLine(checkpoint.data,checkpoint.phase),526,208,10)
- tap(470,220,112,checkpoint.rules==='grove20'?'继续游戏  ▶':'继续旧版对局  ▶',continueRun,G)
+ tap(470,220,112,checkpoint.rules==='grove203'?'继续游戏  ▶':'继续旧版对局  ▶',continueRun,G)
 }
 tap(470,305,112,checkpoint?'开始新游戏':'开始守夜  ▶',startChoice,checkpoint?W:G)
 if(group>=0){buttons=[];grove()}}
@@ -13689,7 +13690,7 @@ function lordTick(b,dt){
   b.x=mix(b.bx,100,roots);b.y=mix(b.by+45,190,roots)
   if(roots>=1){
    if(!b.siphon){b.siphon=true;fx('ring',78,194,92,.69,hues[4]);battleSound('kingSlam',.66)}
-   run.hp=max(0,run.hp-dt*run.max*.038);run.hurt=true
+   sprigs.charge(dt*run.max*.038,'toxin');if(!(sprigs.state()?.clean>timer))run.hp=max(0,run.hp-dt*run.max*.038);run.hurt=true
    if(run.hp<=0&&resolveTreeDeath())return
   }
   if(timer>b.split){
@@ -17119,7 +17120,7 @@ return ids.map(uniqueNode)}
 function playableNode(o){
  if(!o.used&&retiredPerk(o))return false
  if(o.tech)return o.t===1&&o.tech!=='arc'&&o.tech!=='storm'
- if(o.verd)return [0,1,3].includes(o.t)&&!!greenBook[o.verd]
+ if(o.verd)return [0,1,3].includes(o.t)&&(!!greenBook[o.verd]||o.bud>0)
  if(o.id)return o.t===0&&!!book[o.id]
  return false
 }
@@ -17463,6 +17464,7 @@ if(run.queue.length){if(mode==='plant')go('roots');return}
 if(run.place){greenReset();if(mode!=='plant')go('plant');return}
 if(points>0){if(mode==='plant')go('roots');return}
 run.night++
+sprigs.newDay()
 if(run.revisitDay){delete run.revisitDay;go('day');return}
 if(run.night>2)run.sun+=6+val('晨光')
 run.hp=min(run.max,run.hp+run.heal)
@@ -17563,12 +17565,13 @@ let n=o.used?0:levelRecruitCount(o.id),melee=o.id?.startsWith('up')
 let recruits=n?(melee?(has('split')?'幼树人 +'+n*splitCount():'近战树人 +'+n):'树人弓箭手 +'+n)+'  ·  ':''
 let desc=o.gift!=null?'获赠炮台 · '+gunNames[o.gift]:recruits+(o.desc||book[o.id]?.desc||(o.link?mix[o.link]:title(o)))
 desc+=bonusText41(o)
+ if(sprigs.legendHint(o))desc=sprigs.legendHint(o)
 txt(desc,260,339,min(10,485/desc.length),W)}
 }else txt(titans.state()?titans.progress():'点击根尖查看技能   ·   分支升至 7 级后开放数值强化',320,330,11,W)
 let recent=atlas.filter(o=>(o.bond||o.rare)&&visible(o))
 let fresh=recent.filter(q=>run.fresh41?.includes(nodeKey(q)))
 if(recent.length){
- tap(11,37,fresh.length?156:100,fresh.length?'有新的联动根系可解锁':'特殊根系 × '+recent.length,()=>{
+ tap(11,37,fresh.length?156:100,fresh.length?'有新的特殊根系可解锁':'特殊根系 × '+recent.length,()=>{
  let q=fresh[0]||recent[(recent.indexOf(selected)+1)%recent.length];selected=q;run.fresh41=run.fresh41?.filter(k=>k!==nodeKey(q))
  panTo(320-q.x,154-q.y,1)
  },G)
@@ -17577,7 +17580,7 @@ tile(177,8,132,22)
 for(let [i,t] of [0,1,3].entries())txt(['召唤','机械','枝叶'][i]+run.counts[t],199+i*44,19,9,ink[t])
 if(!dragMap?.moved&&over(177,8,132,22)&&!growing){
  let t=[0,1,3][floor((mx-177)/44)],n=run.counts[t],entries=run.history.filter(q=>q.t===t)
- let desc={0:['自选三名树人或强化巨人','全体树人持续恢复生命','自选树人觉醒'],1:['立即安装三座炮台','主力武器觉醒',fusion.preview()],3:['额外武器与一次强化','主力枝叶武器觉醒','万叶齐生']}[t]
+ let desc={0:['自选三名树人或强化巨人','全体树人持续恢复生命','自选树人觉醒'],1:['立即安装三座炮台','主力武器觉醒',fusion.preview()],3:['每秒恢复0.8%最大生命','主力枝叶武器觉醒','世界树的祝福']}[t]
  tile(133,34,221,83,'#10252cf9','#ac9a6c')
  txt(clan[t]+'  ·  '+n+' 级',243,47,11,ink[t])
  desc.forEach((v,j)=>{let level=awakenLevels[j],q=entries.find(q=>q.n===level);txt(level+' 级  ·  '+(q?q.name:v),243,65+j*18,10,q?G:W)})
@@ -17755,6 +17758,7 @@ function respawnDelay(b){
 function petWound27(b,d){
  if(b.dead>0||b.life<=0)return
 if(fusion.intercept(b,d))return
+sprigs.charge(d*.2)
 if(titans.wound(b,d))return
  if(!b.prime41&&!b.guarded41&&boon41(['up','arch','big'][b.role]).t0){b.guarded41=true;b.shield+=b.max*.2}
  b.hp-=max(0,d-b.shield);b.shield=max(0,b.shield-d)
@@ -19457,7 +19461,7 @@ let timer,spawn,total,cd,gunCD,finish,hitTime
 function night(){battleDebt=0;keeper.reset();fairy.leaveDay();watering=null;orchardTool='';greenReset();gearReset();until=0;let r=run;en=[];shots=[];flying=[];timer=spawn=cd=gunCD=finish=hitTime=0;r.plan=twenty.plan(r);r.fires=[];finale27=null;r.eggs=[];r.drop=5+random()*4;total=r.plan.count;emberHost.reset();shoal.reset();colony.reset();mill.reset();flock.reset();r.mist=[];r.weather=[];r.chief=null;r.elite=null;r.reinforced=0;r.shield=val('护盾')+(!r.hurt&&r.night>1?12*val('无伤盾'):0)
 r.hurt=r.rescued=false;r.shellUntil=r.lastHit=r.fastUntil=r.critCD=0;r.lastAim=null;r.combo=0;r.baseRate=r.rate
 r.railCD=2.5;r.beam=null
-muster();titans.begin();rampart.start();twenty.begin();prepareFoundry();go("night");if(!r.intro)recordRun('open')}
+muster();titans.begin();rampart.start();sprigs.begin();twenty.begin();prepareFoundry();go("night");if(!r.intro)recordRun('open')}
 function end(win){
  if(mode==='end')return
  fairy.settlement()
@@ -19476,6 +19480,7 @@ let hpRatio=e.hp/e.max
  let crit=val('暴击')&&random()*100<val('暴击')
  let hit=d*(r.dmg+inc/100)*(crit&&!beamCrit?1.5+val('暴伤')/100:1)*(e.weak||1)*(e.ward?.78:1)*(e.goose>timer?.88:1)*(e.armorTime>timer?.75:1)
  if(credited)hit=d;else if(e.exposed20>timer)hit*=1.25
+ if(!credited&&sprigs.state())hit*= (e.wildExpose>timer?1+.03*e.exposeStacks:1)*(e.rootArmor>timer?1+e.rootStacks:1)*(e.liftWild&&learned('芽失重')?1.25:1)*(e.slide>timer&&learned('芽四仰八叉')?1.3:1)
 if(e.job===1&&r.faction===2&&!e.cracked){
  e.cracked=true
  if(r.faction===2){e.hatTime=timer+.48;return}
@@ -19504,6 +19509,7 @@ twenty.credit(e,hit);e.hp-=hit
  if(!(e.flashCd>timer)){e.flash=.105;e.flashCd=timer+.16}
  if(crit&&val('暴鸣')&&!(r.critCD>timer)){r.critCD=timer+.5;delayGreen(.01,()=>splash(e,24,.15*d,G,null,'leaf'))}
 if(e.hp<=0){
+sprigs.collapse(e)
  if(e.raidMark){Object.assign(e.raidMark,{x:e.x,y:e.y,e:null});delete e.raidMark}
  fusion.kill(e); r.kills++;rampart.healKill(e);if(e.singe>timer&&hasTech('redBurst'))delayGreen(.02,()=>puff(e,29,6*run.gd,'#ff9255'));harvestEnemy(e);fallenTroop(e);if(e.type>=2){r.food+=val('精养');if(val('精攻'))r.fastUntil=timer+5}if(e.job===2&&r.faction===3)spores(e.x,e.y,2);if(e.seed)sprout(e,e.seed,true);if(e.poison>0&&has('a0_1'))for(let q of en)if(q.hp>0&&dist(q,e)<46)q.poison=2;r.food+=foodPerKill();r.xp++
  titans.onKill(e)
@@ -19845,7 +19851,7 @@ greenRegister('bomb',[
 ],true)
 function growGreen(o){
  let ids=greenForks[o.verd||o.id||o.tech]||[]
- if(o.verd==='canopy')ids=[...ids,pick(extras)]
+
  return ids.map(greenNode)
 }
 // Every permanent choice has one owner. Additional links grow next to their actual prerequisite.
@@ -19890,6 +19896,7 @@ function syncGrowth(){
  n.kids=[f,...n.kids.filter(q=>!children.includes(q)),greenNode('hardTip'),greenNode('sapWall')]
  }
  Object.assign(n,greenBook[n.verd])
+ if(n.used&&rank41(n)?.n===3&&r.forms?.[track41(n)])n.desc=r.forms[track41(n)]+' · '+n.desc.split('，').at(-1)
  }
  n.kids=n.kids.filter(v=>v.used||!(v.tech==='dualAmmo'||v.verd==='colony'||v.extraTree&&extras.includes(v.verd)&&n.verd!=='canopy'))
  for(let q of n.kids)scan(q,n)
@@ -19897,7 +19904,7 @@ function syncGrowth(){
  for(let k of greenForks[n.verd]||[])if(!n.kids.some(q=>q.verd===k)&&!nodeFor(k))n.kids.push(greenNode(k))
  }
  if(legacy&&n.used&&['spore','bio'].includes(n.tech)&&!n.kids.length)n.kids=growGreen(n)
- if(n.verd&&n.used&&!n.kids.length&&greenForks[n.verd]?.length)n.kids=growGreen(n)
+ if(!sprigs.treeSkill(n)&&n.verd&&n.used&&!n.kids.length&&greenForks[n.verd]?.length)n.kids=growGreen(n)
  }
  // Older saves can be on the automatic announcement or have a pending free weapon.
  // Only reopen an unclaimed reward. Never take away an equipped weapon.
@@ -19959,10 +19966,10 @@ function scoreLine(o){
  if(/^(big|g\d|giant|form|steel|leap|roar|nest)/.test(id))return 'giant'
 
  if(/^(up|equip|w\d|split|s\d|dual)/.test(id))return 'fighter'
- }else if(extras.includes(id)||['wood','leaf'].includes(id))return id
+ }else if(extras.includes(id)||['wood','leaf','rind'].includes(id))return id
  return o.parent?.line??null
 }
-const greenWeapons={wood:'树根突刺',leaf:'飞叶快刀',fungus:'菌丝群落',bombard:'果实轰炸',vine:'捕猎藤蔓',resin:'松脂喷射'}
+const greenWeapons={wood:'大地树根',leaf:'飞叶快刀',bombard:'爆炸果实',rind:'坚硬树皮',vine:'捕猎藤蔓'}
 function unlockedPrizes(type){
  if(type==='gun')return gunNames.map((_,i)=>i).filter(i=>run.tech.guns.some(g=>g.i===i)&&(i!==0||run.tech.ammo.length<2))
  return Object.keys(greenWeapons).filter(k=>k==='wood'||k==='leaf'?learned('canopy'):learned(k))
@@ -19973,7 +19980,7 @@ const tracks41={up:'近战树人',arch:'树人弓箭手',big:'巨型树人',...g
 for(let i of [0,4,5,6,7])tracks41['gun'+i]=gunNames[i]
 const gradeName41=['普通','稀有','史诗','传说'],gradeInk41=['','#60baff','#c68aff','#ffce53']
 const gradeOdds41=[[85,15,0,0],[65,35,0,0],[45,40,15,0],[30,45,25,0],[20,40,35,5],[10,35,45,10],[5,25,55,15],[0,20,55,25],[0,15,50,35],[0,0,50,50]]
-const first41={wood:['wood','fork','trident'],leaf:['leaf','spiral','leaf3']}
+const first41={wood:['wood'],leaf:['leaf'],rind:['rind']}
 for(let id of extras)first41[id]=[id]
 const ranks41={}
 for(let [key,name] of Object.entries(tracks41)){
@@ -20049,6 +20056,7 @@ function rated41(q,key){
  return q
 }
 function rankFork41(o,children){
+ if(sprigs.treeSkill(o))return sprigs.rankChildren(o)
  if(o.track41==='fort')return children
  if(o.tech&&track41(o).startsWith('gun')&&!['bio','spore','supply'].includes(o.tech))return children
  let rank=rank41(o),key=track41(o),id=nodeKey(o)
@@ -21386,6 +21394,7 @@ function linkPass(advance=true){
   p.kids.push(child);all.set(key,child)
  }
  for(let [id,s] of Object.entries(links41)){
+ if(['wood','leaf','rind','vine','bombard','resin','fungus','canopy'].some(k=>s.track===k||s.req[k])||['drill','relay','flock','launcher','leafAmmo','fruitShell','smartMat','seedMat','march','spore','bio','plague','warTree','legion','flameShield','bastion'].includes(id))continue
  if(!fusion.offer(id,s))continue
  if(!titans.allowed(id))continue
   let offered=run.season.kind===1?run.season.kit:all.get('unlock')?.offered
@@ -21411,11 +21420,11 @@ function linkPass(advance=true){
   if(['form4','form3'].includes(id)&&RPG.form>=0)continue
   add(id,s.parent,book[id]?uniqueNode(id):['supply','spore','bio'].includes(id)?tn(id,greenBook[id].label,greenBook[id].desc,true):greenNode(id))
  }
- for(let [id,ok] of greenBonds)if(titans.allowed(id)&&!links41[id]&&ok())add(id,anchor[id],greenNode(id))
+ for(let [id,ok] of greenBonds)if(!['fork','spiral','road','leaf','bombard','fungus','vine','resin','wood','canopy'].includes(anchor[id])&&titans.allowed(id)&&!links41[id]&&ok())add(id,anchor[id],greenNode(id))
  for(let id of combos())if(!links41[id])add(id,anchor[id],uniqueNode(id))
 
  for(let [id,other] of [['factory','laserArcher'],['laserArcher','factory']])if(all.get(other)?.used&&all.get(id))all.get(id).wilt=true
- titans.prune();seven.settle()
+ titans.prune();sprigs.seed();seven.settle()
  r.fresh41??=[]
  for(let q of all.values())if(q.bond){
   let ready=!q.used&&visible(q)
@@ -21637,9 +21646,9 @@ function weaponPrizePanel(b){
   let label=gun?gunNames[k]:greenWeapons[k],name=gun?mechNames[k]:awakeNames[k],text=gun?mechText[k]:awakeText[k]
   tile(x,top,238,53,hover?'#375843':'#193738',hover?G:'#668775')
   if(gun){c.save();c.translate(x+20,top+26);c.scale(.82,.82);drawMount({i:k},0,0,true);c.restore()}
-  else greenEmblem(k,x+23,top+26)
+  else sprigs.icon(k,x+23,top+26,sprigs.form(k),.95)
   txt(label+' · '+name,x+48,top+16,11,hover?G:gun?paints[k]:'#aaf7a2',D,'left')
-  txt(text,x+48,top+35,10,W,D,'left')
+  txt(text,x+48,top+35,min(10,180/text.length),W,D,'left')
  })
 }
 function selectWeaponPrize(b,key){
@@ -21678,9 +21687,9 @@ function promote(t,n){
  if(n===18){queue.unshift({type:'gun',t,n});return}
  if(n===25){name=fusion.preview();desc='主炮按主力武器进化，继承对应的词条与联动'}
  }else{
- if(n===10){name='繁茂共生';desc='选择一件额外武器及一项对应强化';queue.push({type:'extra',from:'canopy'})}
+ if(n===10){name='源源不息';desc='每秒恢复0.8%最大生命'}
  if(n===18){queue.unshift({type:'green',t,n});return}
- if(n===25){name='万叶齐生';desc='每六秒在瞄准点追加一次根刺与飞叶齐射'}
+ if(n===25){name='世界树的祝福';desc='每十秒强化一种武器，持续六秒'}
  }
  let msg={type:'show',name,desc,t,n}
  r.history.push(msg);queue.unshift(msg)
@@ -21709,6 +21718,7 @@ function summonPrizePanel(){
  })
 }
 function stageKeys(b){
+ if(b.type==='bud')return sprigs.forms[b.k].map(f=>f[0])
  if(b.type==='reinforce')return fusion.recruits()
  if(b.type==='gift')return nodeFor('unlock').offered
  if(b.type==='gun'||b.type==='green')return unlockedPrizes(b.type)
@@ -21719,6 +21729,7 @@ function stageKeys(b){
  return nodeFor(b.from).kids.filter(q=>!q.bond&&visible(q)).map(nodeKey)
 }
 function choosePrize(key){
+ if(run.queue[0]?.type==='bud')return sprigs.evolve(key)
  if(run.queue[0]?.type==='reinforce')return fusion.recruit(key)
  let r=run,b=r.queue[0]
  if(!b)return
@@ -21765,6 +21776,7 @@ function prizePanel(){
  let b=run.queue[0]
  if(!b)return
  buttons=[];box(0,0,640,360,'#07151dc9')
+ if(b.type==='bud')return sprigs.evolutionPanel(b)
  if(b.type==='gift'){
   tile(111,78,418,204,'#10292afa','#ceae66')
   txt('拓展机械武器  ·  自选一座免费炮台',320,100,14,G)
@@ -21799,6 +21811,7 @@ function prizePanel(){
  if(!keys.length)tap(260,180,120,'继续',()=>{run.queue.shift();nextRoot()})
 }
 function afterGrowth(o,free){
+ sprigs.grow(o)
  let r=run
  o.freePick=!!free;o.line=scoreLine(o)
  o.pickOrder=r.choiceSerial=(r.choiceSerial||0)+1
@@ -22366,6 +22379,7 @@ function greenStep(dt){
  planMats(dt);updatePools(dt)
  let zones=run.zones;run.zones=[]
  for(let z of zones)if(growZone(z,dt))run.zones.push(z)
+ sprigs.tickWild(dt)
 }
 function castRoot(x,y){
  leafWake('wood')
@@ -22463,6 +22477,7 @@ function attack(x,y){
  let r=run,g=r.woodland
  if(r.intro||finish||!canAim(x,y))return
  g.lastX=x;g.lastY=y
+ if(learned('canopy'))return sprigs.attackWild(x,y)
  if(cd<=0&&twenty.root()){castRoot(x,y);twenty.echo(x,y);fairy.swing()}
  if(!learned('canopy'))return
  function ready(id,period){
@@ -24335,10 +24350,11 @@ function treeBlow(e,d,bossCap=.085,direct=false){
 if(mode==='end')return
 if(!direct&&rampart.hit(e,d,e.y,e.x>180&&e.type!==3))return
 if(!direct&&buddies.some(presentDefender))return
+if(e.blindWild>timer||sprigs.cover(e,d,direct))return
 let r=run,L=r.links
 if(e.type===3)d=min(d,r.max*bossCap)
 {let prot=val('减伤')+(r.shellUntil>timer?3:0)+(r.lastHit&&timer-r.lastHit<3?3*val('守护'):0)
-let hit=titans.shareTreeHit(d*max(.25,1-min(12,prot)/100-r.barkGuard));r.lastHit=timer;if(hit>r.shield)r.hurt=true
+let hit=titans.shareTreeHit(d*max(.25,1-min(12,prot)/100-r.barkGuard));hit=sprigs.protect(hit,d,e);r.lastHit=timer;if(hit>r.shield)r.hurt=true
 if(r.shield>0&&hit>=r.shield&&val('破盾'))r.shellUntil=timer+3
 if(r.hp<r.max*.25&&!r.rescued&&val('绝境')){r.shield+=30;r.rescued=true}
 if(forgeState().recoveredShield)forgeState().recoveredShield=max(0,forgeState().recoveredShield-hit)
@@ -24366,7 +24382,7 @@ for(let e of en){if(finale27)return;if(e.hp<=0)continue;e.flash-=dt
  if(e.singe>timer)damage(e,dt*3.2*r.gd*e.ember);else e.ember=0
 if(e.cutEnd>timer)damage(e,dt*e.cutPower)
 if(e.myco>timer)damage(e,dt*e.stacks*1.6*r.poison)
-if(e.bleed>0){e.bleed-=dt;damage(e,dt*(r.tech.got.has('a511')?13:10))}
+if(e.bleed>0){e.bleed-=dt;damage(e,dt*(e.cutPowerWild||(r.tech.got.has('a511')?13:10)));if(e.bleed<=0)e.cutPowerWild=0}
 if(e.poison>0){e.poison-=dt;damage(e,dt*7*(e.pot||1))}
 if(e.burn>0){e.burn-=dt;damage(e,dt*(has('a4_0')?27:13))}
 if(e.hp<=0)continue
@@ -24375,9 +24391,10 @@ if(e.tgHeld||e.tgFlying||titans.confused(e,dt)||martial.captive(e,dt))continue
  if(twenty.frozen()||e.sealed20>timer||e.brakeStop>timer||e.type===2&&e.freezeLaser>timer)continue
  if(canControl(e)&&e.fear>timer&&!leavingFire(e)){pushEnemy(e,dt*55);continue}
 if(e.stun>0&&canControl(e)&&!leavingFire(e)){e.stun-=dt;continue}
+if(sprigs.blocked(e))continue
 if(e.chill>0)e.chill-=dt
 if(rampart.live()&&e.x<rampart.X&&e.x>65&&!e.flight&&!e.vineBody&&!(e.bird>=14))e.x=rampart.X+4
-if(walkEnemy(e,dt)){if(mode!=="night")return;continue}
+if(walkEnemy(e,dt*(e.weakHands>timer?.85:1))){if(mode!=="night")return;continue}
 treeBlow(e,e.hit);if(mode!=="night"||finale27)return}
 if(r.faction===4)flock.check()
 if(r.faction===2)mill.check()
@@ -24407,6 +24424,7 @@ else for(let z of r.zones)zoneArt(z)
 for(let p of r.woodland.pools)poolArt(p)
 if(forgeState()?.carpet)carpetGround(forgeState().carpet)
 awakeningArt();drawTech()
+sprigs.ground()
 martial.render(true)
 titans.drawGround();fusion.ground()
 // Keep both sides of the duel readable even as the escorts cross in front.
@@ -24460,13 +24478,13 @@ for(let s of shots)if(s.impact){
  if(s.hit){for(let i=0;i<4;i++)dot(s.x+cos(i*1.57)*l*7,s.y+sin(i*1.57)*l*7,0,s.arrow?'#b9ffff':G)}
  else{for(let i=-1;i<=1;i++)box(s.x+i*l*7,s.y-l*3,2,1,'#b8a583')}
 }else line(s.x,s.y,s.u,s.v,s.k)
-greenArt();twenty.fx();fusion.art();slashArt();weatherFX();eggArt();renderAmmo();drawRail();renderMachines();wind(true);if(!arcActive())previewTurret()
+greenArt();twenty.fx();fusion.art();slashArt();weatherFX();eggArt();renderAmmo();drawRail();renderMachines();wind(true);sprigs.paint();if(!arcActive())previewTurret()
 if(r.faction===0&&r.chief?.cutlassCast)shoal.throwArt(r.chief)}
 function hud(){battleLabel();if(run.faction===3)colony.hud();
 let r=run;tile(10,8,178,28);txt('Lv.'+r.lv,32,22,11,G);bar(54,14,123,9,r.hp/r.max,'#c94e46');bar(54,26,123,4,r.xp/(9+r.lv),'#a0dd65');txt(Math.ceil(r.hp)+' / '+r.max,113,18,9)
 twenty.waveText();wallMeter()
 if(r.shield>0&&hasTech('laserShield'))box(55,23,round(121*min(1,r.shield/r.max)),2,'#72faff')
-if(!paused){autoAttackButton();arcanaButton()}
+if(!paused){autoAttackButton();arcanaButton();sprigs.hud()}
 if(r.awards['1_25']&&!fusion.main()){bar(13,66,74,5,clamp(1-r.railCD/8,0,1),cold);if(r.beam)box(14,67,72,3,W)}
 if(r.guns)tap(12,41,76,'炮台 × '+r.guns,()=>{paused=r.tech.menu=true;held=false},G)
 tap(368,10,67,'军团 × '+buddies.filter(b=>!b.structure).length,()=>{paused=roster=true;held=false});tap(440,10,30,speed+'x',()=>speed=speed%3+1);tap(475,10,35,'暂停',()=>{paused=true;held=false})
@@ -24488,6 +24506,7 @@ if(i===-1){
 xmas.orchard(true)
 }
 else if(i===0){
+sprigs.shake()
 if(mode==='night'&&run.faction===3&&timer-run.chief?.impact<.19)c.translate(0,round(sin(106*timer)*2))
 if(mode==='night'&&run.faction===0&&run.chief?.cutlassCast)shoal.recoil(run.chief.cutlassCast)
 if(mode==='night'&&run.woodland.jolt>timer)c.translate(0,round(1.3*sin(timer*154)));woods(false,min(19,run.shown));field();if(arcActive())arcSalvo(forgeState())}
@@ -25448,9 +25467,13 @@ const twenty=(()=>{
   build:['战地组装','每夜复制两座已有炮台','本夜结束时回收'],
   salvo:['火力覆盖','每波接敌时所有炮台','额外发动一次攻击'],
   rush:['紧急超载','三名敌人逼近时，','炮台加速 5 秒'],
-  spirit:['双重意志','获得一只自动攻击的树灵','独立瞄准并发动根刺'],
-  repeat:['根系回响','树根普攻后等待 0.4 秒','在原处重复一次攻击'],
-  choir:['万物共鸣','树根普攻有 35% 的几率','引发另一种已学武器攻击'],
+  spirit:['双重意志','获得一只自动攻击的树灵','独立施放主力根刺或飞叶'],
+  repeat:['根系回响','树根每攻击三次','在原处追加一次攻击'],
+  choir:['万物共鸣','树根攻击有20%概率','追加飞叶或已解锁的果实'],
+  windfall:['意外收获','果实有6%概率获得果园加成','每夜最多两次'],
+  backlash:['背水一战','累计损失10%最大生命','发射一圈穿透木刺'],
+  trapper:['守株待兔','每波来袭时','重置全部藤蔓冷却'],
+  breeze:['平地生风','飞叶每命中三十次','卷起一道叶刃旋风'],
   time:['时间的树轮','每隔 10 秒冻结敌军 2 秒','我方可以继续攻击'],
   last:['森林的遗志','每夜首次濒死回血 40%','复活树人，重置炮台'],
   clone:['无尽繁衍','每 9 秒复制两名召唤物','或两座炮台，持续 5 秒'],
@@ -25495,7 +25518,7 @@ const twenty=(()=>{
   const r=run
   overlay=null
   r.season={kind,firstGun:choice?.i,perks:[],kit:choice?.offer||[],elites:{5:floor(random()*2),10:2+floor(random()*2),15:4},souls:[],progress:0,extra:0,light:0}
-  if(!kind)return
+  if(!kind){points=1;choose(r.nodes[2],true);growing=null;points=0;mapMove=null;layout(null);return}
   fairy.swing()
   const claim=(o,free)=>{points=1;choose(o,free);growing=null;points=0}
   if(kind===1){
@@ -25584,7 +25607,7 @@ const twenty=(()=>{
  }
  function reward(){
   const n=run.night,s=state()
-  points=growths[n-1]+Number(n===1&&!s.kind);s.extra=0
+  points=growths[n-1];s.extra=0
   if(!run.plan.elite)return
   s.souls.push(s.elites[n])
   let list=pools[n===5?0:6]
@@ -25592,7 +25615,7 @@ const twenty=(()=>{
    let scores=[run.trees?RPG.up+1:0,RPG.giants?RPG.big+3:0,run.bows?RPG.arch+1:0,(run.guns||hasTech('fort1'))?run.counts[1]+1:0,root()?run.counts[3]+1:0]
    let top=scores.indexOf(max(...scores))
    list=fusion.draft(top,pools[top+1].slice())
-   if(top===4&&!['bombard','vine','resin','canopy'].some(learned))list[2]=has('wild')?'spread':'wild'
+   if(top===4)list=sprigs.draft()
   }
   if(n===15&&!run.trees&&!RPG.giants&&!run.bows&&!run.guns)list=list.filter(k=>k!=='clone')
   s.draft=shuffle(list).slice(0,3)
@@ -25725,6 +25748,7 @@ const twenty=(()=>{
   if(!s.perks.length)return
   if(q&&a.pendingWave&&q.x<=(has('charge')?298:640)){
    a.pendingWave=false
+   if(has('trapper'))for(const v of sprigs.state()?.vines||[])v.ready=timer
    if(has('salvo'))for(let g of armedGuns())g.salvo20=true
    if(has('charge'))for(let b of buddies)if(living(b)&&b.role===0){
     let goal=nearest(b,en,eligibleGreen)
@@ -25755,7 +25779,7 @@ const twenty=(()=>{
    }
   }
   if(has('rush')&&timer>=a.hot&&en.filter(e=>eligibleGreen(e)&&e.x<180).length>=3){a.hot=timer+12;a.high=timer+5;note('紧急超载')}
-  if(has('spirit')&&q&&timer>=a.spirit){a.spirit=timer+.84/r.rate;spike(q.x,q.y,1,1,.85,'wave')}
+  if(has('spirit')&&q&&timer>=a.spirit){a.spirit=timer+.84/r.rate;sprigs.spirit(q)}
   if(q&&has('time')&&timer>=a.freeAt){a.freeAt=timer+10;a.freeze=timer+2;note('时间的树轮')}
   if(q&&has('clone')&&timer>=a.copyAt){a.copyAt=timer+9;duplicate(5)}
   if(q&&has('wrath')&&a.charge>=r.plan.health*12&&timer>=a.pulse){
@@ -25870,6 +25894,12 @@ const leaves20=(()=>{
  souls:'x.....x.....x/xx...xxx...xx/xxx.xxxxx.xxx/xxxxxxxxxxxxx/.xxxxxxxxxxx./..xxx...xxx../...xxxxxxxx../....xxxxxx.../.....xxxx....'
  }
  glyphs.fort='xx..xx.xx..xx/xx..xx.xx..xx/xxxxxxxxxxxxx/.xxxxxxxxxxx./.xxx.....xxx./.xx..xxx..xx./.xx.xxxxx.xx./.xx.xx.xx.xx./.xx.xx.xx.xx./xxx.xx.xx.xxx/xxxxxxxxxxxxx'
+ Object.assign(glyphs,{
+  windfall:'.......xxxx../....xx.xxx.../.....xx....../..xxxx.xxxx../.xxxxxxxxxxx./.xx.xxxxxxxx./.x.xxxxxxxxx./.xxxxxxxxxxx./..xxxxxxxxx../...xxx.xxx...',
+  backlash:'......x....../.x...xxx...x./.xx.xxxxx.xx./..xxxxxxxxx../..xx.xxx.xx../.xxxxx.xxxxx./....xxxxx..../....xxxxx..../.....xxx...../......x......',
+  trapper:'.xxxx....xxx./.xx..x...x.x./..xx.x..x.xx./....x..x.x.../..xx.xx.xx.../.x.xx.xx.x.x./.x..xxx..xxx./..xx.xx....../....xx......./..xxx........',
+  breeze:'.......xxxx../..xx..xx..xx./.x..x.....xx./...xx....xx../xxxxxxxxxx.../............./.xxxxxxxxxxx./....xx....xx./.x..x..xxxx../..xx.........'
+ })
  const symbols={assembly20:'forge',hotAmmo:'rush',overRocket:'wrath',sapRich:'land',compost20:'cycle',eliteTeam:'souls',regrow:'heart',leader20:'host',w0:'salvo',w2:'forge',w4:'wrath',w5:'rain',w6:'rush',w7:'land'}
  const palettes=[
  ['#123e31','#1c6144','#32965a','#79c766','#d0ec87'],
@@ -26009,6 +26039,7 @@ const seven=(()=>{
  }
  function mod(key,i){return (run?.season?.mastery?.[key]?.[i]||0)*(i?.05:.08)}
  function children(o){
+ if(sprigs.treeSkill(o)){for(const q of o.kids)q.parent=o;return}
   const k=own(o)
   if(o.id==='flight'){
    const arrows=['f5','f3',...o.kids.map(nodeKey),...flight]
@@ -27409,6 +27440,1708 @@ const fusion=(()=>{
 })()
 
 
+const sprigs=(()=>{
+// The template puts these files in a private scope in the offline game.
+const keys=Object.keys(greenWeapons), has=name=>learned('芽'+name), lv=depth41
+const forms={
+ wood:[['贯天巨根','合并树根，体积越大击飞越高'],['地脉穿刺','每根沿地面翻涌，在尽头刺出'],['绞杀根须','缠绕两秒，持续绞杀目标']],
+ leaf:[['回旋叶刃','飞叶飞回，再造成60%伤害'],['巨型月牙','所有飞叶合成一片巨大月刃'],['暴雨梨花','每轮连射五根穿透松针']],
+ bombard:[['榴莲','炸开时向四周射出尖刺'],['西瓜','落地后继续弹跳两次'],['椰子','向前滚动，碾压沿途敌人'],['葡萄','在空中裂成六枚小炸弹'],['辣椒','留下持续四秒的火场'],['香蕉','留下三片使敌人滑倒的果皮']]
+}
+const form=k=>run?.forms?.[k]||''
+const start={wood:'突刺击退普通敌人',leaf:'飞叶额外穿透一个敌人',bombard:'每四秒投出爆炸苹果',rind:'巨树获得10%减伤',vine:'在树前布下一根捕猎藤蔓'}
+const rises={wood:'伤害 +6%，攻速 +3%',leaf:'伤害 +5%，攻速 +4%',bombard:'伤害 +7%，攻速 +3%',rind:'最大生命 +6%，反击伤害 +5%',vine:'伤害 +7%，冷却缩短0.2秒'}
+const catalog=[]
+function group(k,rows,shape=''){
+ for(const row of rows.trim().split('\n')){
+  const [grade,label,req,desc]=row.trim().split(' ')
+  const pre=req==='-'?[]:req.split('+')
+  const id='芽'+label
+  const spec={k,id,pre,shape,l:+grade[0],g:+grade[1]}
+  catalog.push(spec)
+  greenBook[id]={label,desc}
+ }
+}
+group('wood',`
+10 根须分叉 - 主根两侧长出两根25%威力的小根
+10 汲取养分 - 每命中八名敌人回复1点生命
+11 回响突刺 - 25%概率原地追加60%威力的突刺
+21 根尖倒钩 - 树根使敌人流血三秒
+21 野生根须 根须分叉 小根有30%概率再分叉一次
+21 树液储备 汲取养分 溢出治疗转护盾，上限为生命的12%
+32 连环回响 回响突刺 回响命中有40%概率再刺一次
+32 血肉滋养 根尖倒钩 流血敌人阵亡时回复1点生命
+41 地底伏击 - 每四轮在密集敌群中追加突刺
+42 追魂根须 回响突刺 回响重新寻找附近敌人
+52 根须暴走 野生根须 每五轮分叉的小根数量翻倍
+62 生命之根 树液储备 护盾破碎时释放环形根刺
+73 万根朝天 - 主动掀起全场根潮，冷却22秒`)
+group('wood',`
+30 高空坠落 - 敌人落地时受到40%伤害
+31 树大根深 - 每击中一名敌人下次增大7%，最多35%
+41 砸个正着 高空坠落 落地造成30%范围伤害
+41 四脚朝天 高空坠落 落地时眩晕0.6秒
+52 一飞冲天 树大根深 最大巨根有12%概率处决普通敌人
+52 失重 四脚朝天 滞空的敌人受到伤害提高25%
+62 巨根连击 砸个正着 每三次巨根追加一次65%威力的巨根`,'贯天巨根')
+group('wood',`
+30 寸步难行 - 沿途伤害减速25%，持续1.5秒
+31 破土而出 - 每第三次沿途突刺变为大型根刺
+41 无限延伸 - 根尖击杀后向前延伸，最多三次
+41 泥足深陷 寸步难行 连续命中三次定身普通敌人0.8秒
+52 地下暗流 无限延伸 延伸的根尖会寻找附近敌人
+52 根节增生 破土而出 沿途突刺间距缩短25%
+62 大地脉动 泥足深陷 追加突刺攻击刚被定身的敌人
+62 地底巨龙 地下暗流 每六轮追加贯穿战场的巨型地脉`,'地脉穿刺')
+group('wood',`
+30 越缠越紧 - 绞杀逐次增伤15%，最高60%
+31 血肉养分 - 绞杀时汲取生命
+41 转移寄生 - 目标阵亡后转移到附近敌人
+41 窒息 越缠越紧 目标攻速降低15%
+52 五根分尸 越缠越紧 同一目标最多缠绕五根
+52 深入骨髓 窒息 持续绞杀逐渐破甲，最高15%
+62 活体寄生 转移寄生 首次转移时恢复全部缠绕时间
+62 榨干 血肉养分 缠绕目标阵亡时产生汲取冲击波`,'绞杀根须')
+group('leaf',`
+10 锋利叶缘 - 使敌人流血三秒
+10 叶脉分裂 - 首次命中分裂两片30%威力的小叶
+11 螺旋飞叶 - 叶刃旋转飞行，覆盖更宽
+21 顺风飞行 - 越过目标后加速，额外穿透一次
+21 苦楝叶汁 - 使敌人中毒三秒
+21 叶尖碎片 锋利叶缘 命中流血敌人时散射碎叶
+31 枯叶蝶 叶脉分裂 小叶追踪附近敌人
+32 叶刃连锁 顺风飞行 每次穿透增伤10%，最多30%
+42 叶海 螺旋飞叶 每四轮在目标处盘旋1.5秒
+42 千刀万剐 锋利叶缘 命中同一目标十二次追加流血伤害
+51 落叶归根 - 回收十五片飞叶回复1%生命
+52 秋风扫落叶 叶海 每发射四十片叶刃产生一道旋风
+62 万叶穿心 叶海 盘旋结束后刺向附近生命最高的敌人
+73 万叶归宗 - 集满24片灵叶，剑阵齐射后合刃横斩`)
+group('leaf',`
+30 回风 - 返程时追踪沿途敌人
+31 双面开刃 - 返程附带流血
+41 兜兜转转 回风 收回时有25%概率再发射一次
+41 归途 - 返程时额外穿透两名敌人
+52 刀轮 归途 返回后环绕大树切割一圈
+52 借风而行 兜兜转转 再次发射的叶刃可弹射一次
+62 无尽回旋 刀轮 每八轮进行三次往返，伤害递减`,'回旋叶刃')
+group('leaf',`
+30 一刀两断 - 击杀不消耗穿透次数
+31 月牙残影 - 路径留下20%威力的残影
+41 半月斩 - 每三轮额外发射小月牙
+41 越战越勇 一刀两断 每击杀一人体积增大8%，最多40%
+52 十字斩 半月斩 额外月牙交叉飞行
+52 月下追魂 月牙残影 残影消散时沿原路径再斩一次
+62 满月 越战越勇 最大月牙化为圆刃，切割1.5秒`,'巨型月牙')
+group('leaf',`
+30 天女散花 - 松针分散攻击附近敌人
+31 刺骨 - 松针有概率留在敌人体内
+41 针刺爆发 刺骨 十根松针引发爆裂
+41 密不透风 天女散花 每轮最后一根松针一分为三
+52 蜂窝 针刺爆发 爆裂时向周围散射六根松针
+52 毒针 刺骨 留在体内的松针持续造成伤害
+62 暴雨倾盆 密不透风 每六轮追加松针雨`,'暴雨梨花')
+group('bombard',`
+10 好恶心！ - 落地留下四秒腐烂毒雾
+10 果核爆破 - 爆炸时向周围发射五枚果核
+11 枝头丰收 - 每四轮额外投掷一颗果实
+21 臭气熏天 好恶心！ 毒雾中的敌人减速25%
+21 天然肥料 好恶心！ 腐烂后25%概率获得1养分，每夜最多4
+21 经久不腐 好恶心！ 腐烂时间延长三秒
+31 果核发芽 果核爆破 果核命中长出小根刺
+32 交叉感染 臭气熏天 中毒敌人阵亡时传播毒素
+42 腐败温床 经久不腐 毒雾重叠时毒性增强
+41 提前成熟 枝头丰收 每击杀三人减少0.5秒果实冷却
+52 爆浆 果核爆破 爆炸中心再喷出一圈果汁
+62 连年丰收 提前成熟 每六轮追加一轮半伤害果实
+73 天动万象 - 主动召唤巨型苹果坠地，冷却25秒`)
+group('bombard',`
+30 扎手 - 尖刺使敌人流血
+31 满身是刺 - 多射出八枚尖刺
+41 锋利外壳 扎手 尖刺额外穿透两次
+52 榴莲开花 满身是刺 追加一轮半威力尖刺
+62 榴莲炸弹 榴莲开花 尖刺击杀引发小型爆炸`,'榴莲')
+group('bombard',`
+30 水分充足 - 落地留下减速果汁
+31 弹力十足 - 额外弹跳两次
+41 长眼睛的瓜 - 弹向附近敌群
+52 一分为二 弹力十足 最后裂成两个小西瓜
+62 西瓜大爆炸 一分为二 碎裂时散射西瓜籽`,'西瓜')
+group('bombard',`
+30 坚硬外壳 - 碾压时击退普通敌人
+31 弹力椰子 - 碰到场地边缘反弹一次
+41 带刺果壳 - 滚动时向两侧发射尖刺
+52 越滚越大 坚硬外壳 每碾压一人体积增大5%，最多50%
+62 保龄球 越滚越大 碾压八人后发生大爆炸`,'椰子')
+group('bombard',`
+30 满天葡萄 - 扩大葡萄落点分布
+31 挑肥拣瘦 - 优先投向不同敌人
+41 葡萄地雷 - 落空时留下感应地雷
+52 一串一串 挑肥拣瘦 部分葡萄继续分裂一次
+62 葡萄大丰收 一串一串 每五轮额外落下一串葡萄`,'葡萄')
+group('bombard',`
+30 微辣 - 离开火场后继续燃烧两秒
+31 爆辣 - 火场中心伤害提高50%
+41 辣到冒烟 微辣 燃烧敌人有概率短暂失明
+52 连片燃烧 爆辣 火场接触后向外扩散
+62 魔鬼辣椒 连片燃烧 每四轮触发大型火焰喷发`,'辣椒')
+group('bombard',`
+30 滑不溜秋 - 延长敌人滑行距离
+31 香蕉批发 - 每次多留下三片香蕉皮
+41 连锁摔倒 滑不溜秋 滑倒时可以撞倒另一名普通敌人
+52 四仰八叉 连锁摔倒 摔倒期间受到伤害提高30%
+62 香蕉灾难 香蕉批发 每五轮在敌群前方铺满果皮`,'香蕉')
+group('rind',`
+10 粗糙树皮 - 近战攻击者攻速降低15%
+10 木质装甲 - 每次抵消2点伤害，最多抵消一半
+11 树皮再生 - 每秒恢复0.5%最大生命
+21 年轮 - 每经过一天最大生命增加3
+21 弹性树皮 木质装甲 有20%概率弹开敌方射弹
+31 新生树皮 树皮再生 低于40%生命时树皮再生翻倍
+32 生命储备 树皮再生 溢出治疗转护盾，上限为生命的15%
+42 层层树皮 木质装甲 首次跌破70%、40%生命时短暂减伤
+41 树皮脱落 粗糙树皮 遭受重击时击退周围普通敌人
+52 古木之躯 层层树皮 单次普通攻击最多损失12%生命
+52 生机盎然 新生树皮 每回复15%生命清除一次持续负面效果
+62 顽强生命 古木之躯 每夜首次低于20%生命时回复20%
+10 荆棘树皮 - 反弹35%近战伤害
+10 荆棘丛生 - 在树前生长三丛荆棘
+21 锋利倒钩 荆棘树皮 反伤使敌人流血
+21 野蛮生长 荆棘丛生 额外生长两丛荆棘
+31 生命尖刺 荆棘树皮 反伤附带最大生命1%的伤害
+31 生生不息 荆棘丛生 被摧毁的荆棘十二秒后重生
+41 荆棘开花 荆棘丛生 每三秒发射尖刺
+42 枯萎爆发 野蛮生长 荆棘死亡发射十二根尖刺
+42 伤害传递 荆棘树皮 荆棘继承树皮反伤
+52 扎根 生生不息 荆棘重生时纠缠周围敌人
+52 吸血荆棘 锋利倒钩 反伤击杀回复0.5%最大生命
+62 暴怒荆棘 伤害传递 半血以下反伤提高50%
+73 森罗逆鳞 生命尖刺 蓄满后主动释放反击刺潮
+73 荆棘铁处女 野蛮生长+生生不息 蓄满后在目标处合拢荆棘围墙`)
+group('vine',`
+10 藤蔓增生 - 增加一根独立藤蔓
+10 用力过猛 - 投掷落地时产生范围冲击
+10 倒刺藤蔓 - 抓取造成流血
+21 捕猎本能 - 初次抓取高伤害敌人时额外造成伤害
+21 长臂猿 藤蔓增生 越过前排抓取远程敌人
+21 根须缠绕 - 减速无法抓取的敌人
+31 人肉炮弹 用力过猛 把敌人扔向密集敌群
+32 一箭双雕 藤蔓增生 两根藤蔓可将抓住的敌人撞在一起
+42 左右开弓 用力过猛 投掷前反复砸地两次
+41 血腥捕猎 倒刺藤蔓 抓取流血目标时追加伤害
+52 眼疾手快 捕猎本能 抓取击杀返还一半冷却
+62 连续捕猎 眼疾手快 每三次捕猎立即追加一次
+10 护主 - 优先抓取攻击巨树的敌人
+21 拦截 护主 空闲藤蔓可抽飞普通射弹
+31 反手一巴掌 拦截 拦截后有概率反射给敌人
+31 藤蔓护盾 护主 投掷后为大树提供少量护盾
+42 绞刑 根须缠绕 持续绞杀精英和首领
+52 集体反击 护主 单次损失8%生命时藤蔓集体反击
+52 自然繁育 藤蔓增生 每三点额外投射物增加一根，最多三根
+62 群魔乱舞 自然繁育 捕猎时20%概率额外伸出临时藤蔓
+73 过来吧你！ 人肉炮弹+左右开弓 主动抓起敌群连续砸击，冷却22秒`)
+
+
+const master={
+ wood:['树根伤害 +8%','树根攻速 +5%','树根范围 +6%'],
+ leaf:['飞叶伤害 +8%','飞叶攻速 +5%','穿透次数 +1'],
+ bombard:['果实伤害 +8%','果实攻速 +5%','爆炸范围 +6%'],
+ rind:['巨树生命 +6%','反伤伤害 +8%','荆棘生命 +10%'],
+ vine:['藤蔓力量 +8%','冷却恢复 +5%','捕猎范围 +6%']
+}
+const skill=id=>id?.startsWith('芽'), ms=(k,i)=>run.season?.groveStudy?.[k]?.[i]||0
+for(let k of keys)for(let n=1;n<=7;n++){
+ const id=n===1?k:'rank_'+k+n
+ greenBook[id]={label:greenWeapons[k]+' · '+n+'级',desc:n===1?start[k]:n===3&&forms[k]?'免费选择进化形态，'+rises[k]:rises[k]}
+ delete greenForks[id]
+}
+greenForks.canopy=keys
+Object.assign(greenBook.canopy,{desc:'枝叶每级威力 +5%（上限25级），6级和12级各增加一个投射物。'})
+Object.assign(awakeNames,{wood:'子母连根',leaf:'疾风骤雨',bombard:'幸运黄金果',rind:'坚不可摧',vine:'吊起来！'})
+Object.assign(awakeText,{wood:'追加一轮30%威力的同形树根',leaf:'连续命中加速，落空重置',bombard:'8%黄金果，双倍伤害并产阳光',rind:'巨树和荆棘减伤20%',vine:'抓取有15%概率吊起并处决小怪'})
+function treeSkill(q){return q.verd==='canopy'||skill(q.verd)||keys.includes(rank41(q)?.key)}
+function rankChildren(o){
+ if(o.verd==='canopy')return keys.map(greenNode)
+ const v=rank41(o)
+ if(v&&v.n<7)return [next41(v.key,v.n+1)]
+ return []
+}
+function seed(){
+ if(!learned('canopy'))return
+ const all=new Map(everyRoot().map(o=>[nodeKey(o),o]))
+ for(const p of catalog){
+  if(lv(p.k)<p.l||p.shape&&form(p.k)!==p.shape||!p.pre.every(has))continue
+  const node=all.get(p.id)
+  if(node)continue
+  const home=all.get('芽'+p.pre[0])||all.get(p.l===1?p.k:'rank_'+p.k+p.l)
+  if(!home?.used)continue
+  const q={...greenNode(p.id),track41:p.k,forgeLv:p.l,grade41:p.g,rare:p.g>0,gold:p.g===3,parent:home}
+  home.kids.push(q);all.set(p.id,q)
+ }
+ for(const k of keys)if(lv(k)===7){
+  const path=all.get('rank_'+k+'7')
+  const last=[...all.values()].findLast(o=>o.track41===k&&o.bud&&o.used)||path
+  if(!last||last.kids.some(o=>o.bud))continue
+  master[k].forEach((name,j)=>{
+   if(j===2&&k==='leaf'&&ms(k,j)>=5)return
+   let id='芽修'+k+'_'+((last.bud||0)+1)+'_'+j
+   greenBook[id]={label:name,desc:'满级强化 · '+name}
+   last.kids.push({...greenNode(id),bud:(last.bud||0)+1,stat:j,track41:k,forgeLv:7,grade41:j===2?1:0,parent:last})
+  })
+ }
+ if(has('森罗逆鳞')||has('荆棘铁处女'))for(const name of ['森罗逆鳞','荆棘铁处女']){
+  const u=all.get('芽'+name);if(u&&!u.used)u.wilt=true
+ }
+}
+function grow(o){
+ if(!treeSkill(o))return
+ const v=rank41(o),k=track41(o)
+ if(v?.n===3&&forms[k])run.queue.push({type:'bud',from:nodeKey(o),k})
+ if(o.bud){
+  const arr=(run.season.groveStudy??={})[k]??=[0,0,0]
+  arr[o.stat]++
+  for(const q of o.parent.kids)if(q.bud&&!q.used)q.wilt=true
+ }
+ if(k==='rind'&&(v?.n>1||o.bud&&o.stat===0)){
+  const d=round((run.groveBase??=run.max)*.06)
+  run.max+=d;run.hp+=d
+ }
+}
+function evolve(id){
+ const b=run.queue[0]
+ if(b?.type!=='bud'||!forms[b.k].some(f=>f[0]===id))return
+ ;(run.forms??={})[b.k]=id
+ run.queue.shift()
+ const p=nodeFor(b.from)
+ p.desc=id+' · '+rises[b.k]
+ seed();layout(p);selected=p
+ nextRoot();if(!travel&&mode==='roots')autoSave()
+}
+function evolutionPanel(b){
+ let list=forms[b.k],n=list.length,y=n===6?48:102
+ tile(48,y,544,n===6?265:156,'#10272afa','#be994d')
+ txt(greenWeapons[b.k]+'  ·  三级进化',320,y+18,14,G)
+ txt('免费选择一种形态，其他形态将枯萎',320,y+36,10,'#bcdabc')
+ list.forEach(([name,desc],i)=>{
+  let x=58+i%3*177,t=y+48+floor(i/3)*104,h=hit(x,t,170,97,()=>evolve(name))
+  tile(x,t,170,97,h?'#355446':'#192e33',h?'#fdda80':'#557165')
+  icon(b.k,x+85,t+26,name,1.35)
+  txt(name,x+85,t+57,13,h?G:'#ccffb8');txt(desc,x+85,t+78,10,W)
+ })
+}
+function draft(){
+ return ['spirit','repeat','choir',...learned('bombard')?['windfall']:[],...learned('rind')?['backlash']:[],...learned('vine')?['trapper']:[],...lv('leaf')?['breeze']:[]]
+}
+function legendHint(o){
+ if(!o?.used&&o?.verd==='rank_rind7')return '逆鳞需生命尖刺，铁处女需野蛮生长与生生不息'
+ if(!o?.used&&o?.verd==='rank_vine7')return '传说需人肉炮弹和左右开弓'
+ return ''
+}
+function newDay(){if(has('年轮')){run.hp+=3;run.max+=3}}
+
+
+// Per-night state is intentionally excluded from checkpoints.
+const state=()=>run?.woodland?.wild, alive=e=>eligibleGreen(e)&&!e.entering
+const full=()=>!!run?.awards?.['3_25']
+const surge=k=>state()?.surge===k&&state().until>timer
+const awake=k=>run.awards.green===k
+const area=k=>run.area*(1+.06*ms(k,2))
+// Only levels paid into this branch count. Fruit, summon and turret stats stay untouched.
+const growthFactor=()=>1+.05*min(25,run.counts[3])
+const projectiles=()=>run.count+min(2,floor(run.counts[3]/6))
+const power=k=>growthFactor()*(1+max(0,lv(k)-1)*({wood:.06,leaf:.05,bombard:.07,rind:.05,vine:.07})[k]+(k==='rind'?ms(k,1):ms(k,0))*.08)
+const speedOf=k=>run.rate*(1+max(0,lv(k)-1)*({wood:.03,leaf:.04,bombard:.03}[k]||0)+.05*ms(k,1))
+const rootPower=()=>10*run.rd*power('wood')
+const leafPower=()=>15*power('leaf')*(1+(val('叶伤')+val('繁伤'))/100)
+const fruitPower=()=>60*power('bombard')
+const angle=(x,y,u,v)=>Math.atan2(v-y,u-x)
+const legal=e=>alive(e)&&canControl(e)&&!e.juvenile&&!e.vineBody&&!e.flag&&!e.captive&&!e.toss
+const delay=(t,fn)=>delayGreen(t,()=>{if(!finish&&mode==='night'&&!finale27)fn()})
+function near(x,y,r,filter=alive){
+ let q
+ for(const e of en){if(!filter(e))continue;let d=hypot(e.x-x,e.y-y);if(d<r){q=e;r=d}}
+ return q
+}
+function cluster(x,y,r){
+ let list=en.filter(e=>alive(e)&&hypot(e.x-x,e.y-y)<=r),best,n=0
+ for(let i=0;i<list.length;i+=1+floor(list.length/18)){
+  let q=list[i],z=0;for(let e of list)if(dist(q,e)<45)z++
+  if(z>n){n=z;best=q}
+ }
+ return best||{x,y}
+}
+function events(kind,x,y,time,size,opts={}){
+ const a=state().fx
+ if(a.length>170&&time<.65)return
+ a.push({kind,x,y,time,age:0,size,...opts})
+}
+function quake(q=.2){let a=state();a.shake=max(a.shake,q)}
+function heal(v,over=false){
+ if(run.hp<=0||mode==='end')return
+ const a=state(),old=run.hp,ex=max(0,old+v-run.max)
+ run.hp=min(run.max,old+v)
+ if((over&&has('树液储备')||has('生命储备'))&&ex>0)shield(ex,has('生命储备')?.15:.12)
+ if(has('生机盎然')&&(a.recovered+=run.hp-old)>=run.max*.15){
+  a.recovered-=run.max*.15;a.clean=timer+1.6;run.lastHit=0;events('ward',95,188,.54,65)
+ }
+}
+function shield(n,p=.15){run.shield=max(run.shield,min(run.max*p,run.shield+n))}
+function hitArea(x,y,r,d,fn,shot=false){
+ let total=0
+ for(let e of en)if(alive(e)&&hypot(e.x-x,e.y-y)<=r+contactRadius(e)){
+  if(d>0)damage(e,d,shot)
+  total++;if(fn)fn(e)
+ }
+ return total
+}
+function bleed(e,d){e.bleed=3;e.cutPowerWild=max(e.cutPowerWild||0,d*.15)}
+function venom(e,d){e.poison=3;e.pot=max(e.pot||1,d*.14/7)}
+function collapse(e){
+ if(!state())return
+ if(e.bleed>0&&has('血肉滋养'))heal(1)
+ const x=e.x,y=e.y
+ if(e.poison>0&&has('交叉感染'))delay(.05,()=>hitArea(x,y,32*area('bombard'),0,q=>venom(q,fruitPower())))
+}
+function rootHit(e,d){
+ const a=state()
+ if(has('根尖倒钩'))bleed(e,d)
+ damage(e,d)
+ if(has('汲取养分')&&++a.taps%8===0)heal(1,true)
+}
+function hold(e,t){if(legal(e))e.sealed20=max(e.sealed20||0,timer+t)}
+function launchUp(e,z,d){
+ if(!legal(e)||e.landSafe>timer)return
+ const t=.48+min(.58,z*.11)
+ e.liftWild={at:timer,t,h:min(130,z*32)};e.landSafe=timer+t+1.5
+ hold(e,t)
+ delay(t,()=>{
+  e.liftWild=null
+  if(!alive(e))return
+  events('dust',e.x,e.y,.32,17)
+  if(has('高空坠落'))damage(e,d*.4)
+  if(has('四脚朝天'))hold(e,.6)
+  if(has('砸个正着'))hitArea(e.x,e.y,20*area('wood'),0,q=>{if(q!==e)damage(q,d*.3)})
+ })
+}
+function lift(e){
+ const z=e.liftWild;if(!z)return 0
+ return z.h*sin(pi*clamp((timer-z.at)/z.t,0,1))
+}
+function bind(e,d){
+ let a=state(),n=a.ties.filter(t=>t.e===e).length
+ if(!alive(e)||n>=(has('五根分尸')?5:1))return
+ a.ties.push({e,d:d*[1,.7,.5,.35,.25][n],next:timer+.5,n:0,slot:n})
+ if(!n){if(legal(e))hold(e,.45);else e.brakeSlow=timer+1.5}
+}
+function tieTick(t){
+ let e=t.e
+ if(!alive(e)){
+  if(has('榨干')){events('ward',e.x,e.y,.35,31);hitArea(e.x,e.y,31*area('wood'),t.d*.35);heal(.5)}
+  if(!has('转移寄生'))return false
+  let q=near(e.x,e.y,98,v=>alive(v)&&!state().ties.some(w=>w.e===v))
+  if(!q)return false
+  if(!t.moved&&has('活体寄生'))t.n=0
+  t.moved=true;t.e=q;return true
+ }
+ if(has('窒息'))e.weakHands=timer+.4
+ if(has('深入骨髓'))e.rootArmor=timer+.55,e.rootStacks=min(.15,.04*(t.n+1))
+ if(timer<t.next)return true
+ t.next+=.5;t.n++
+ rootHit(e,t.d*.2*(has('越缠越紧')?1+.15*t.n:1))
+ if(has('血肉养分'))heal(.25)
+ return t.n<4
+}
+function stab(x,y,z,d,kind='',fn=null){
+ const big=kind==='giant',tiny=kind==='twig'
+ events('root',x,y,big?.73:tiny?.31:.46,z,{big,tiny})
+ delay(big?.135:tiny?.045:.075,()=>{
+  let n=0
+  hitArea(x,y,22*z,0,e=>{
+   n++
+   rootHit(e,d)
+   if(big){
+    if(state().mass>=.349&&has('一飞冲天')&&legal(e)&&random()<.12)damage(e,e.hp+2,false,true)
+    launchUp(e,z,d)
+   }else if(kind==='snare')bind(e,d)
+   else if(!tiny&&learned('wood')&&!(e.branchPush>timer)){pushEnemy(e,4);e.branchPush=timer+.27}
+   if(fn)fn(e)
+  })
+  if(big){
+   if(has('树大根深'))state().mass=min(.35,n*.07)
+   quake(.13);battleSound('root',.72)
+  }
+  if(n&&!tiny)events('dust',x,y,.32,15*z)
+ })
+}
+function road(x,y,u,v,z,d,deep=0,dragon=false){
+ const length=hypot(u-x,v-y),time=max(.15,length/(dragon?690:535)),bends=round(length/90)+1
+ const r={x,y,u,v,z,d,length,bends,age:0,time,dragon,wave:random()*6}
+ state().roads.push(r)
+ const gap=has('根节增生')?36:48,seen=new Map()
+ function damageRoad(e,amount){
+  rootHit(e,amount)
+  if(has('寸步难行'))e.brakeSlow=timer+1.5
+  if(has('泥足深陷')&&legal(e)){
+   if(!(e.roadLast>timer))e.roadN=0
+   e.roadLast=timer+2
+   if(++e.roadN===3&&!(e.roadSafe>timer)){
+    e.roadN=0;e.roadSafe=timer+2;hold(e,.8)
+    if(has('大地脉动'))stab(e.x,e.y,z*.78,d*.6,'twig')
+   }
+   if(e.roadN>=3)e.roadN=2
+  }
+ }
+ for(let i=1;i*gap<length-9;i++){
+  let p=i*gap/length,wide=has('破土而出')&&i%3===0,k=wide?1.35:.87
+  const px=x+(u-x)*p,py=y+(v-y)*p
+  delay(p*time,()=>{
+   events('root',px,py,.32,z*k,{tiny:!wide})
+   hitArea(px,py,25*z*k,0,e=>{
+    const n=seen.get(e)||0
+    if(n<2){seen.set(e,n+1);damageRoad(e,d*(wide?.45:.3))}
+   })
+  })
+ }
+ delay(time,()=>{
+  events('root',u,v,.52,z*1.12);events('dust',u,v,.29,17*z)
+  let kill=false
+  hitArea(u,v,22*z,0,e=>{damageRoad(e,d);if(e.hp<=0)kill=true})
+  if(kill&&deep<3&&has('无限延伸')&&u<620){
+   let e=has('地下暗流')&&near(u,y,170,q=>alive(q)&&q.x>u+5)
+   road(u,v,e?e.x:min(635,u+78),e?e.y:v,z,d,deep+1)
+  }
+ })
+}
+function cast(x,y,scale=1,extra=false){
+ const a=state(),k=form('wood'),n=projectiles()+run.rc,d=rootPower()*scale,turn=a.turn,z=area('wood')*run.ra*(surge('wood')?1.6:1)*(extra?.78:1)
+ if(!extra){leafWake('wood');battleSound('root',1);a.turn++}
+ const big=k==='贯天巨根',w=big?z*(1.54+.35*(Math.sqrt(n)-1))*(1+a.mass):z,h=big?d*(1.35+.75*(n-1)):d
+ for(let i=0;i<(big?1:n);i++){
+  const u=clamp(x+(i?cos(i*2.4+turn)*20*Math.sqrt(i):0),65,636),v=clamp(y+(i?sin(i*2.4+turn)*26*Math.sqrt(i):0),44,337)
+  if(k==='地脉穿刺')road(72,193+(i%7-3)*12,u,v,z,d)
+  else stab(u,v,w,h,big?'giant':k==='绞杀根须'?'snare':'')
+  if(has('根须分叉'))for(let j of [-1,1]){
+   const b=has('根须暴走')&&a.turn%5===0?2:1
+   for(let t=0;t<b;t++)delay(.13+t*.1,()=>{
+    stab(u+16*w,v+15*w*j,w*.55,h*.25,'twig')
+    if(has('野生根须')&&random()<.3)stab(u+25*w,v+22*w*j,w*.38,h*.12,'twig')
+   })
+  }
+  if(has('回响突刺')&&random()<.25)delay(.26,()=>{
+   let e=has('追魂根须')&&near(u,v,78)
+   let q=e||{x:u,y:v},again=false
+   stab(q.x,q.y,w*.9,h*.6,'',()=>{if(again)return;again=true;if(has('连环回响')&&random()<.4)delay(.18,()=>stab(q.x,q.y,w*.74,h*.6))})
+  })
+ }
+ if(extra)return
+ if(has('巨根连击')&&a.turn%3===0)delay(.38,()=>stab(x,y,w,h*.65,'giant'))
+ if(has('地底巨龙')&&a.turn%6===0)road(61,196,637,y,z*1.85,d*1.85,0,true)
+ if(has('地底伏击')&&a.turn%4===0){let q=cluster(x,y,280);stab(q.x,q.y,z,d)}
+ if(awake('wood'))delay(.23,()=>cast(x,y,.3,true))
+ if(surge('wood'))delay(.16,()=>cast(x,y,.75,true))
+ if(twenty.has('repeat')&&a.turn%3===0)delay(.4,()=>cast(x,y,1,true))
+ if(twenty.has('choir')&&random()<.2){
+  if(lv('bombard')&&random()<.5)fruit(x,y,.7,true);else volley(x,y,.8,true)
+ }
+}
+
+
+function shot(x,y,theta,d,opt={}){
+ const p={x,y,hx:x,hy:y,theta,d,life:0,usedPierce:0,reach:500,s:362,width:4,hits:new Set(),pierce:1,...opt}
+ state().blades.push(p)
+ return p
+}
+function fan(x,y,n,d,kind='chip',o={}){
+ for(let i=0;i<n;i++)shot(x,y,i*pi*2/n+.24,d,{kind,width:3,s:197,reach:87,...o})
+}
+function eddy(x,y,d,moving=true){
+ const a=state()
+ if(moving&&a.wind>timer)return
+ if(moving)a.wind=timer+.8
+ events('eddy',x,y,1.55,moving?32:22,{moving})
+ for(let i=0;i<6;i++)delay(.24*i,()=>hitArea(x+(moving?i*19:0),y,(moving?32:22)*run.area,d*.34,null,true))
+}
+function volley(x,y,scale=1,extra=false){
+ let a=state(),f=form('leaf'),pin=f==='暴雨梨花',big=f==='巨型月牙',n=projectiles()+(surge('leaf')?2:0),m=pin?5+3*(n-1):big?1:n
+ const j=extra?a.volley:++a.volley,targets=has('天女散花')?en.filter(q=>alive(q)&&hypot(x-q.x,q.y-y)<120):[]
+ const batch={j,hit:0,extra,recall:has('无尽回旋')&&j%8===0?3:1}
+ if(!extra){
+  leafWake('leaf')
+  delay(clamp(hypot(x-70,y-45)/362+.25,.37,2),()=>{if(!batch.hit&&awake('leaf'))a.streak=0})
+ }
+ const d=leafPower()*scale*(pin?.24:big?1.5+.70*(n-1):1)
+ const boom=has('半月斩')&&!extra&&j%3===0
+ for(let i=0;i<m+Number(boom);i++){
+  const idx=(i+j)%5,hx=30+idx*17,hy=53+sin(idx)*9
+  const q=targets.length?targets[i%targets.length]:{x,y}
+  const x1=q.x+cos(i*2.4)*Math.sqrt(i)*6,y1=q.y-5+sin(i*2.4)*Math.sqrt(i)*8
+  const small=i>=m
+  let t=angle(hx,hy,x1,y1)+(small?(has('十字斩')?.14:.04):0)
+  const fire=()=>{
+   const h=has('顺风飞行'),p=shot(hx,hy,t,d*(small?.55:1),{batch,main:true,big,pin,small,kind:big?'moon':pin?'pin':'leaf',s:pin?452:big?290:362,width:(big?(small?10:16+2*n):pin?2:5)*run.area+(has('螺旋飞叶')?3:0),reach:Math.min(760,Math.max(190,hypot(x1-hx,y1-hy)+100)),target:hypot(x1-hx,y1-hy),pierce:1+Number(lv('leaf')>0)+Number(h)+ms('leaf',2),back:f==='回旋叶刃',ring:has('叶海')&&j%4===0,orig:t,cycle:0})
+   a.recoil[idx]=timer;const g=run.woodland.sapFx;if(g){g.emitX=hx;g.emitY=hy}
+   if(!extra&&has('秋风扫落叶')&&++a.issued%40===0)eddy(x,y,leafPower())
+   if(pin&&i===m-1&&has('密不透风'))for(let side of [-1,1])shot(hx,hy,t+.085*side,d,{kind:'pin',s:p.s})
+  }
+  if(pin&&i)delay(.44*i/m/leafRate(),fire);else fire()
+ }
+ if(!extra&&has('暴雨倾盆')&&j%6===0)for(let i=0;i<22;i++)delay(i*.028,()=>shot(x+sin(i*4)*67,35,pi*.5+.14,d*1.6,{kind:'pin',s:336,pierce:2}))
+}
+function leafRate(){return speedOf('leaf')*(1+val('叶频')/100)*(1+state().streak*.1)*(surge('leaf')?1.8:1)}
+function leafImpact(p,e){
+ const a=state(),b=p.batch,first=!p.tagged
+ p.tagged=true
+ if(!b.extra){
+  if(!b.hit++&&awake('leaf'))a.streak=min(10,a.streak+1)
+  if(has('万叶归宗')&&(b.hit===1||b.hit<=5&&random()<.22))a.leaves=min(24,a.leaves+1)
+  if(twenty.has('breeze')&&++a.breeze%30===0)eddy(e.x,e.y,leafPower())
+ }
+ if(has('锋利叶缘')||p.returning&&has('双面开刃'))bleed(e,p.d)
+ if(has('苦楝叶汁'))venom(e,p.d)
+ if(has('千刀万剐')&&(e.cutsWild=(e.cutsWild||0)+1)%12===0)damage(e,leafPower()*.7,true)
+ if(first&&has('叶脉分裂'))for(let i of [-1,1])shot(e.x,e.y-6,p.theta+i*.46,p.d*.3,{home:has('枯叶蝶'),avoid:e,kind:'small',reach:142})
+ if(has('叶尖碎片')&&e.bleed>0&&!(e.chipped>timer)){
+  e.chipped=timer+.2
+  for(let i of [-1,1])shot(e.x,e.y-4,p.theta+i*.84,p.d*.19,{kind:'small',avoid:e,reach:72})
+ }
+ if(p.pin&&has('刺骨')&&random()<.56){
+  e.pins=min(10,(e.pins||0)+1)
+  if(has('毒针'))venom(e,leafPower())
+  if(has('针刺爆发')&&e.pins===10){
+   e.pins=0;hitArea(e.x,e.y,22*run.area,leafPower()*.8,null,true);events('ward',e.x,e.y,.32,22)
+   if(has('蜂窝'))fan(e.x,e.y,6,p.d,'pin')
+  }
+ }
+ if(has('叶刃连锁'))p.stack=min(.3,(p.stack||0)+.1)
+ if(p.big&&e.hp<=0&&has('越战越勇')){
+  p.initialWidth??=p.width;p.grow=min(5,(p.grow||0)+1);p.width=p.initialWidth*(1+.08*p.grow)
+  if(p.grow===5&&has('满月')&&!p.full){p.full=true;eddy(e.x,e.y,p.d,false)}
+ }
+ if(has('月牙残影')){
+  const x=e.x,y=e.y
+  delay(.13,()=>hitArea(x,y,p.width,p.d*.20,null,true))
+ }
+}
+function stepShot(p,dt){
+ let a=state(),x=p.x,y=p.y
+ p.life+=dt;if(p.life>7)return false
+ if(p.ring&&p.advance>=p.target&&!p.orbit){
+  p.orbit={x,y,t:timer};p.hits.clear();p.ring=false
+ }
+ if(p.orbit){
+  const j=p.orbit,t=timer-j.t,v=t*8.38
+  p.x=j.x+cos(v)*23;p.y=j.y+sin(v)*17;p.theta=v+pi/2
+  if(t>=1.5){
+   p.orbit=null;p.hits.clear()
+   let q=has('万叶穿心')&&en.filter(q=>alive(q)&&dist(q,p)<180).sort((a,b)=>b.hp-a.hp)[0]
+   p.theta=q?angle(x,y,q.x,q.y):p.orig;p.reach+=100
+  }
+ }else{
+  if(p.returning){
+   const gap=hypot(x-p.hx,y-p.hy)
+   if(gap<p.s*dt+6){
+    if(has('落叶归根')&&++a.returned%15===0)heal(run.max*.01)
+    if(has('刀轮'))eddy(100,170,p.d,false)
+    if(p.cycle+1<p.batch.recall||!p.cycle&&has('兜兜转转')&&random()<.25){
+     p.cycle++;p.returning=false;p.d*=.82;p.advance=0;p.theta=p.orig;p.hits.clear();p.bounce=has('借风而行')
+    }else return false
+   }else{
+    let q=has('回风')&&near(x,y,62,e=>alive(e)&&!p.hits.has(e)&&hypot(e.x-p.hx,e.y-p.hy)<gap-12)
+    p.theta=q?angle(x,y,q.x,q.y-4):angle(x,y,p.hx,p.hy)
+   }
+  }
+  if(p.home){let q=near(x,y,110,e=>alive(e)&&e!==p.avoid);if(q)p.theta=angle(x,y,q.x,q.y-5)}
+  const ds=p.s*dt*(p.main&&has('顺风飞行')&&p.advance>p.target?1.24:1)
+  p.advance=(p.advance||0)+ds
+  const sway=p.main&&has('螺旋飞叶')&&!p.returning?sin(p.life*30)*ds*.4:0
+  p.x+=ds*cos(p.theta)-sway*sin(p.theta);p.y+=ds*sin(p.theta)+sway*cos(p.theta)
+ }
+ let end=!p.orbit&&!p.returning&&(p.advance>=p.reach||p.x>644||p.x<0||p.y>351||p.y<14)
+ for(let e of en){
+  if(!alive(e)||e===p.avoid||p.hits.has(e)||!withinStroke(e.x,e.y-5,x,y,p.width,p.x,p.y,p.width,contactRadius(e)))continue
+  p.hits.add(e)
+  damage(e,p.d*(1+(p.stack||0))*(p.returning?.6:1),true)
+  if(p.main)leafImpact(p,e)
+  if(p.then)p.then(e)
+  if(!p.orbit&&!(p.big&&has('一刀两断')&&e.hp<=0)){
+   if(p.bounce){
+    p.bounce=false;const q=near(e.x,e.y,120,f=>f!==e&&alive(f))
+    if(q)p.theta=angle(x,y,q.x,q.y)
+   }else if(++p.usedPierce>=p.pierce){end=true;break}
+  }
+ }
+ if(!end)return true
+ if(p.main&&p.big&&!p.ghost&&has('月下追魂')){p.ghost=true;delay(.22,()=>shot(p.hx,p.hy,p.orig,p.d*.35,{kind:'moon',width:p.width,reach:p.reach,pierce:6}))}
+ if(p.main&&!p.returning&&(p.back||has('落叶归根')&&random()<.35)){
+  p.returning=true;p.hits.clear();p.usedPierce=0
+  p.pierce=2+ms('leaf',2)+Number(has('顺风飞行'))+(has('归途')?2:0)
+  return true
+ }
+ return false
+}
+
+
+function fieldPatch(k,x,y,r,t,d=0){
+ const p={k,x,y,r,end:timer+t,d,next:timer,cycle:t}
+ let a=state()
+ if(k==='fire'&&has('连片燃烧')&&a.zones.some(q=>q.k==='fire'&&hypot(x-q.x,y-q.y)<r+q.r))p.r*=1.3
+ if(a.zones.length>150)a.zones.shift()
+ a.zones.push(p)
+}
+function patchTick(p){
+ const a=state()
+ if(timer>=p.end){
+  if(p.k==='rot'&&has('天然肥料')&&a.food<4&&random()<.25){a.food++;run.food++;events('plus',p.x,p.y,.9,9,{label:'养分 +1'})}
+  return false
+ }
+ if(p.next>timer)return true
+ p.next+=p.k==='skin'||p.k==='mine'?.09:.42
+ let stack=p.k==='rot'&&has('腐败温床')&&a.zones.some(q=>q.k==='rot'&&p!==q&&dist(p,q)<q.r+p.r)
+ for(const e of en){
+  if(!alive(e)||dist(e,p)>contactRadius(e)+p.r)continue
+  if(p.k==='mine'){burst(p.x,p.y,21,p.d);return false}
+  if(p.k==='skin'){
+   if(e.slid>timer)continue
+   if(legal(e)){
+    hold(e,.8);e.slid=timer+1.6;e.slide=timer+.8
+    if(has('连锁摔倒')){
+     const q=near(e.x,e.y,42,f=>legal(f)&&f!==e)
+     if(q){hold(q,.8);q.slide=timer+.8}
+    }
+   }else e.brakeSlow=timer+1
+   return false
+  }
+  if(p.k==='juice'||p.k==='rot'&&has('臭气熏天'))e.brakeSlow=timer+1.1
+  if(p.k==='rot'){
+   if(!(e.rotSpan>timer)){e.rotSpan=timer+.39;e.rotN=0}
+   if(e.rotN++<2){damage(e,p.d*.12*.42*(stack?1.5:1));e.mold=timer+.58}
+  }
+  if(p.k==='fire'&&!(e.scorched>timer)){
+   e.scorched=timer+.38
+   damage(e,p.d*.20*.42*(has('爆辣')&&dist(e,p)<p.r*.45?1.5:1))
+   if(has('微辣')){e.singe=timer+2;e.ember=p.d*.07/3.2}
+   if(has('辣到冒烟')&&random()<.12)e.blindWild=timer+.8
+  }
+ }
+ return true
+}
+function pod(x,y,d,k,j=0,gold=false,ox=57,oy=56,t=.7,step=0){
+ state().pods.push({x:ox,y:oy,ox,oy,u:clamp(x,65,638),v:clamp(y,42,338),t,age:0,d,k,j,gold,step})
+}
+function fruit(x,y,m=1,extra=false){
+ let a=state(),k=form('bombard')||'苹果',j=extra?0:++a.fruit
+ let n=projectiles()+Number(has('枝头丰收')&&j%4===0)+(surge('bombard')?2:0)
+ if(k==='葡萄')n=1+Number(j>0&&j%5===0&&has('葡萄大丰收'))
+ leafWake('bombard');battleSound('fruit');a.drop=timer
+ for(let i=0;i<n;i++){
+  const gold=awake('bombard')&&random()<.08
+  let p=i?2.4*i+timer:0,r=26*Math.sqrt(i)
+  pod(x+r*cos(p),y+r*sin(p),fruitPower()*m*(i?.65:1)*(gold?2:1),k,j,gold,41+(i%4)*16,62+(i%3)*9,.7+.03*i)
+ }
+ if(!extra&&has('连年丰收')&&j%6===0)delay(.42,()=>fruit(x,y,.5,true))
+ if(!extra&&twenty.has('windfall')&&a.free<2&&random()<.06)delay(.66,()=>{
+  if(a.free>=2)return
+  a.free++;const type=pick([0,1,4,6,8,0,1,4,6,8,2]),f={type,q:0,m:0,age:0}
+  const bonus=rewardFruit(f,type);if(type===1)run.baseRate+=bonus/100
+  events('plus',x,y,1.25,14,{label:run.harvest.at(-1),fruit:true})
+ })
+}
+function burst(x,y,r,d){
+ const a=state(),before=run.kills
+ events('burst',x,y,.42,r)
+ const h=hitArea(x,y,r,d,null,true)
+ if(has('提前成熟')){
+  a.kills+=run.kills-before
+  if(a.kills>=3){a.nextFruit-=.5*floor(a.kills/3);a.kills%=3}
+ }
+ return h
+}
+function perksAt(x,y,d,k,j,great=false){
+ let z=area('bombard')*(great?2.1:1)
+ if(has('好恶心！')&&!great)fieldPatch('rot',x,y,z*36,has('经久不腐')?7:4,d)
+ if(has('果核爆破'))fan(x,y,5,d*.15,'seed',{then:e=>{if(has('果核发芽'))stab(e.x,e.y,.55*z,d*.1,'twig')}})
+ if(has('爆浆'))delay(.16,()=>burst(x,y,z*43,d*.25))
+ if(k==='榴莲'){
+  let needles=scale=>fan(x,y,(has('满身是刺')?16:8)*(great?2:1),d*.15*scale,'thorn',{reach:z*105,pierce:has('锋利外壳')?3:1,then:e=>{
+   if(has('扎手'))bleed(e,d*.22)
+   if(e.hp<=0&&has('榴莲炸弹'))burst(e.x,e.y,17*z,d*.22)
+  }})
+  needles(1);if(has('榴莲开花'))delay(.25,()=>needles(.5))
+ }
+ if(k==='辣椒'){
+  fieldPatch('fire',x,y,z*41,4,d)
+  if(has('魔鬼辣椒')&&j%4===0){burst(x,y,z*68,d*.6);events('flame',x,y,.75,60*z)}
+ }
+ if(k==='香蕉')for(let i=0;i<(great||has('香蕉灾难')&&j%5===0?19:has('香蕉批发')?6:3);i++){
+  fieldPatch('skin',clamp(x+cos(i*2.4)*23*Math.sqrt(i),73,618),clamp(y+sin(i*2.4)*30*Math.sqrt(i),42,334),9*z,6)
+ }
+}
+function grape(x,y,u,v,d,n){
+ const list=has('挑肥拣瘦')?en.filter(e=>alive(e)&&hypot(e.x-u,e.y-v)<140):[]
+ for(let i=0;i<n;i++){
+  let h=list[i%list.length],r=(has('满天葡萄')?23:14)*Math.sqrt(i)
+  const a=h?h.x:u+cos(2.4*i)*r,b=h?h.y:v+sin(2.4*i)*r
+  pod(a,b,d*.3,'小葡萄',0,false,x,y,.3+i*.009,1)
+  if(has('一串一串')&&random()<.26)pod(a+16,b+12,d*.16,'小葡萄',0,false,x,y,.46,1)
+ }
+}
+function roll(x,y,d,giant=false){
+ state().pods.push({x,y,d,age:0,k:'椰子',rolling:true,dir:1,r:giant?32:11,hits:new Set(),next:0})
+}
+function stepPod(p,dt){
+ const a=state(),{k,d,j}=p,z=area('bombard')
+ p.age+=dt
+ if(p.rolling){
+  p.x+=p.dir*215*dt
+  if(p.x>=636||p.x<58){
+   if(has('弹力椰子')&&p.dir===1){p.dir=-1;p.hits.clear()}
+   else return false
+  }
+  if(has('带刺果壳')&&p.next<=p.age){p.next+=.25;for(let s of [-1,1])shot(p.x,p.y,s*pi/2,d*.15,{kind:'thorn',reach:80})}
+  for(let e of en)if(alive(e)&&!p.hits.has(e)&&dist(e,p)<p.r*z+contactRadius(e)){
+   p.hits.add(e);damage(e,d,true)
+   if(has('坚硬外壳'))pushEnemy(e,25)
+   if(has('越滚越大')&&p.hits.size<=10)p.r+=.55
+   if(has('保龄球')&&p.hits.size>=8){burst(p.x,p.y,z*61,d);return false}
+  }
+  return p.age<5
+ }
+ const t=min(1,p.age/p.t)
+ p.x=p.ox+(p.u-p.ox)*t;p.y=p.oy+(p.v-p.oy)*t*t-sin(pi*t)*(p.step?24:54)
+ if(k==='葡萄'&&t>.65){
+  if(p.gold&&a.gold<5){run.sun++;a.gold++;events('plus',p.x,p.y,.9,10,{label:'阳光 +1'})}
+  grape(p.x,p.y,p.u,p.v,d,6+3*(projectiles()-1))
+  delay(.34,()=>perksAt(p.u,p.v,d,k,j));return false
+ }
+ if(t<1)return true
+ const x=p.x,y=p.y
+ if(k==='小葡萄'){
+  if(!burst(x,y,19*z,d)&&has('葡萄地雷'))fieldPatch('mine',x,y,15*z,5,d)
+  return false
+ }
+ if(!p.step){
+  battleSound('fruit',.76)
+  if(p.gold&&a.gold<5){run.sun++;a.gold++;events('plus',x,y,.9,10,{label:'阳光 +1'})}
+  perksAt(x,y,d,k,j)
+ }
+ if(k==='椰子'){roll(x,y,d);return false}
+ if(k==='西瓜'){
+  burst(x,y,z*(p.step?29:41),d*([.8,.5,.35,.25,.18][p.step]||.18))
+  if(has('水分充足'))fieldPatch('juice',x,y,28*z,3)
+  if(p.step<(has('弹力十足')?4:2)){
+   const q=has('长眼睛的瓜')&&cluster(x+26,y,110)
+   pod(q?q.x:x+38,q?q.y:y+sin(j)*16,d,k,j,false,x,y,.34,p.step+1)
+  }else{
+   if(has('一分为二'))for(let i of [-1,1])pod(x+15,y+i*31,d*.32,'小瓜',j,false,x,y,.3,1)
+   if(has('西瓜大爆炸'))fan(x,y,12,d*.12,'seed')
+  }
+ }else burst(x,y,z*(k==='小瓜'?20:40),d*(k==='辣椒'?.75:k==='香蕉'?.9:1))
+ return false
+}
+
+
+function thornRow(){
+ const a=state(),n=has('荆棘丛生')?(has('野蛮生长')?5:3):0
+ for(let i=0;i<n;i++){
+  const maxHP=round(run.max*.25*(1+run.fruitLife/100+.1*ms('rind',2)))
+  a.thorns.push({x:119+sin(i*1.3)*7,y:43+(i+.5)*293/n,hp:maxHP,max:maxHP,reach:150/n,next:1+i*.3})
+ }
+}
+function charged(){return has('森罗逆鳞')||has('荆棘铁处女')}
+function charge(d,t='melee'){
+ const a=state()
+ if(!a||!charged()||d<=0||!Number.isFinite(d))return
+ a.energy=min(1,a.energy+d/(run.max*.8));a.stored.add(t)
+}
+function retaliation(e,d,type,wall){
+ const a=state()
+ charge(d*(wall?.35:1),type)
+ if(!e||!alive(e))return
+ a.offender=e
+ if(type!=='melee'&&type!=='boss')return
+ if(has('粗糙树皮'))e.weakHands=timer+2
+ if(has('荆棘树皮')&&(!wall||has('伤害传递'))&&!(e.thornTime>timer)){
+  e.thornTime=timer+.18
+  let q=(d*.35+(has('生命尖刺')?run.max*.01:0))*power('rind')*(has('暴怒荆棘')&&run.hp<run.max*.5?1.5:1)*(surge('rind')?2:1)
+  if(has('锋利倒钩'))bleed(e,q)
+  damage(e,q)
+  if(e.hp<=0&&has('吸血荆棘'))heal(run.max*.005)
+ }
+}
+function hurtThorn(b,e,d,kind){
+ b.hp=max(0,b.hp-d*(awake('rind')?.8:1));b.flash=timer+.14
+ retaliation(e,d,kind,true)
+ if(!b.hp){
+  b.respawn=timer+12;events('dust',b.x,b.y,.45,22)
+  if(has('枯萎爆发'))fan(b.x,b.y,12,8*power('rind'),'thorn',{reach:153})
+ }
+}
+function cover(e,d,direct){
+ const a=state();if(!a)return false
+ let ranged=e.x>182&&e.type!==3,kind=direct?'blast':e.type===3?'boss':ranged?'shot':'melee'
+ if(!direct&&ranged){
+  const v=has('拦截')&&a.vines.find(v=>!v.holding&&timer>=v.parry)
+  if(v){
+   v.parry=timer+3;events('lash',v.x,v.y,.4,12,{u:146,v:e.y})
+   if(has('反手一巴掌')&&random()<.5)damage(e,d,true)
+   return true
+  }
+  if(has('弹性树皮')&&random()<.20){events('ward',110,e.y,.36,26);return true}
+ }
+ const b=!direct&&a.thorns.find(b=>b.hp&&abs(b.y-e.y)<b.reach)
+ if(b){hurtThorn(b,e,d,kind);return true}
+ retaliation(e,d,kind,false)
+ return false
+}
+function protect(d,original,e){
+ const a=state()
+ if(!a)return d
+ if(lv('rind')){
+  d=max(.4*original,d*.90*(awake('rind')?.8:1)*(a.layers>timer?.6:1))
+  if(has('木质装甲'))d-=min(2,d*.5)
+  if(has('古木之躯')&&e.type<2)d=min(d,run.max*.12)
+ }
+ let hurt=max(0,d-run.shield)
+ if(has('层层树皮'))for(const r of [.7,.4])if(!a.spent.has(r)&&run.hp-hurt<run.max*r){a.spent.add(r);a.layers=timer+2;events('ward',85,192,.7,68)}
+ if(has('树皮脱落')&&hurt>=run.max*.04)hitArea(90,e.y,84*run.area,0,q=>pushEnemy(q,40))
+ if(has('生命之根')&&d>=run.shield&&run.shield>0&&timer>=a.breakCD){a.breakCD=timer+2;ring()}
+ if(has('集体反击')&&hurt>=run.max*.08&&timer>a.reprisal){
+  a.reprisal=timer+3
+  for(let v of a.vines){v.ready=timer;events('lash',v.x,v.y,.42,14,{u:e.x,v:e.y});damage(e,25*power('vine'))}
+ }
+ if(twenty.has('backlash')&&(a.lost+=hurt)>=run.max*.1){a.lost-=run.max*.1;ring()}
+ return d
+}
+function ring(){
+ events('ward',80,189,.65,115)
+ for(let j=-5;j<=5;j++)shot(70,182,j*.25,14*power('rind'),{kind:'thorn',pierce:4,reach:210})
+}
+function blocked(e){
+ let a=state()
+ if(e.heldWild)return true
+ if(!a||!a.thorns.length||e.x>183||e.entering||e.flight||e.vineBody||e.flag||e.stationary>0||e.windup>0||e.x<68)return false
+ const b=a.thorns.find(b=>b.hp&&abs(b.y-e.y)<b.reach&&e.x<=b.x+(e.type===3?51:17))
+ if(!b||!alive(e))return false
+ if(!(e.thornNext>timer)){
+  e.thornNext=timer+max(.45,min(2,e.rate||1))*(e.weakHands>timer?1.18:1)
+  e.anim=.21;hurtThorn(b,e,e.hit||5,e.type===3?'boss':'melee')
+  events('dust',b.x,b.y,.21,9)
+ }
+ return true
+}
+function guardTick(a,dt){
+ if(run.awards['3_10']||has('树皮再生'))heal(run.max*dt*((run.awards['3_10']?.008:0)+(has('树皮再生')?(has('新生树皮')&&run.hp<run.max*.4?.01:.005):0)))
+ if(has('顽强生命')&&!a.saved&&run.hp<=run.max*.20&&run.hp>0){heal(run.max*.2);a.saved=true}
+ for(const b of a.thorns){
+  if(!b.hp){
+   if(has('生生不息')&&timer>=b.respawn){
+    b.hp=b.max;events('ward',b.x,b.y,.54,26)
+    if(has('扎根'))hitArea(b.x,b.y,42*run.area,0,e=>hold(e,1))
+   }
+  }else if(has('荆棘开花')&&timer>=b.next){
+   let e=near(b.x,b.y,250)
+   if(e){b.next=timer+(surge('rind')?1:3);shot(b.x,b.y-9,angle(b.x,b.y-9,e.x,e.y-5),12*power('rind'),{kind:'thorn'})}
+  }
+ }
+ for(let e of en)if(e.slide>timer)pushEnemy(e,dt*(has('滑不溜秋')?53:23))
+ if(lv('vine'))trapTick(a)
+}
+function newTrap(i){
+ return {x:78+i%3*10,y:[188,103,276,58,320,145][i%6],ready:0,parry:0,n:0,chain:[]}
+}
+function grab(v,e,special=false,temp=false,index=0){
+ const a=state(),x=e.x,y=e.y
+ if(!legal(e)){
+  events('lash',v.x,v.y,.52,22,{u:x,v:y})
+  delay(.21,()=>{damage(e,75*power('vine'));if(has('根须缠绕'))e.brakeSlow=timer+1.25})
+  if(has('绞刑'))for(let i=1;i<=4;i++)delay(.25*i,()=>{damage(e,10*power('vine'));events('bind',x,y,.24,18)})
+  return
+ }
+ let t={e,v,x,y,at:timer,u:x,vv:y,age:0,special,temp,smashed:0,index,land:special?1.78:has('左右开弓')?1.27:.69}
+ e.heldWild=true;v.holding=true
+ const q=has('人肉炮弹')&&!special&&cluster(min(580,x+224),y,156)
+ t.to=special?state().castX+cos(index*2.4)*36:q?q.x:min(605,x+189)
+ t.ty=special?state().castY+sin(index*2.4)*35:q?q.y:y
+ if(++v.n%3===0&&has('连续捕猎'))v.ready=timer
+ a.holds.push(t)
+}
+function trapTick(a){
+ const n=1+Number(has('藤蔓增生'))+(has('自然繁育')?min(3,floor((projectiles()-1)/3)):0)
+ while(a.vines.length<n)a.vines.push(newTrap(a.vines.length))
+ let reach=125*area('vine')*(surge('vine')?2:1)
+ let first=null
+ for(const v of a.vines){
+  if(v.holding||timer<v.ready)continue
+  const targets=en.filter(e=>alive(e)&&!e.heldWild&&!e.vineBody&&!e.flag&&!e.captive&&!(e.safeGrab>timer)&&e.x<90+reach+contactRadius(e)+(has('长臂猿')&&e.x>190?79:0))
+  const score=e=>(has('护主')&&e===a.offender?10000:0)+(legal(e)?5000:0)+(e.hit||1)
+  targets.sort((a,b)=>score(b)-score(a))
+  if(!targets.length)continue
+  const e=targets[0]
+  v.cool=max(2.5,(6-.2*(lv('vine')-1))/(1+.45*(speedOf('vine')-1)+.55*ms('vine',1)*.05))
+  v.ready=timer+v.cool*(surge('vine')?.5:1)
+  grab(v,e)
+  if(!legal(e)){e.safeGrab=timer+.15;continue}
+  let t=a.holds.at(-1)
+  if(first&&has('一箭双雕')){
+   t.pair=first;first.pair=t;t.cy=first.cy=(t.y+first.y)/2;first=null
+  }else first=t
+  if(targets.length>1&&has('群魔乱舞')&&random()<.2)grab(newTrap(2),targets[1],false,true)
+ }
+}
+function holdStep(t,dt){
+ let {v,e,special}=t
+ t.age+=dt
+ const age=t.age,finish=()=>{
+  v.holding=false;e.heldWild=false
+  if(e.hp<=0&&has('眼疾手快'))v.ready-=v.cool*.5
+  return false
+ }
+ if(!alive(e))return finish()
+ let d=power('vine'),x=t.x,y=t.y,h=0
+ if(age<.18)return true
+ if(!t.latch){
+  t.latch=true
+  if(awake('vine')&&random()<.15&&!special){
+   v.chain.push({...e,heldWild:false,flash:0});if(v.chain.length>4)v.chain.shift()
+   damage(e,e.hp+1,false,true);return finish()
+  }
+  if(has('倒刺藤蔓'))bleed(e,30*d)
+  damage(e,30*d*(has('捕猎本能')&&!e.caughtBefore&&e.hit>=6?1.4:1)+(has('血腥捕猎')&&e.bleed>0?14*d:0))
+  e.caughtBefore=true
+ }
+ if(!alive(e))return finish()
+ const f=clamp((age-.18)/(t.land-.48),0,1)
+ let high=special?85:42
+ if(f<1){
+  let n=special||has('左右开弓')?2:0
+  h=high*(n?abs(sin(f*pi*2.5)):sin(f*pi/2));x+=sin(f*pi*(n?5:1))*32
+  if(t.pair&&f<.7){
+   y+=(t.cy-y)*sin(f/.7*pi)
+   x+=(152-x)*sin(f/.7*pi)
+   if(f>.35&&!t.bump){t.bump=true;damage(e,17*d);events('dust',x,y,.28,14)}
+  }
+  if(n&&t.smashed<floor(f*2.5)){
+   t.smashed++;events('dust',x,y,.34,25)
+   hitArea(x,y,26*run.area,(special?39:12)*d);if(special)quake(.13)
+  }
+ }else{
+  let p=clamp(1-(t.land-age)/.3,0,1)
+  x+=(t.to-x)*p;y+=(t.ty-y)*p;h=(1-p)*high+sin(p*pi)*28
+ }
+ if(!alive(e))return finish()
+ e.x=clamp(x,72,636);e.y=clamp(y,43,337);e.liftVine=h
+ if(age<t.land)return true
+ e.liftVine=0;e.safeGrab=timer+3
+ damage(e,45*d)
+ if(has('用力过猛')||special)hitArea(e.x,e.y,32*run.area,0,q=>{if(e!==q)damage(q,d*(special?26:18))})
+ if(has('藤蔓护盾'))shield(run.max*.02)
+ events('dust',e.x,e.y,.4,26)
+ return finish()
+}
+
+
+function begin(){
+ if(!learned('canopy'))return
+ run.woodland.wild={fx:[],roads:[],ties:[],blades:[],pods:[],zones:[],vines:[],holds:[],thorns:[],recoil:[],spent:new Set(),stored:new Set(),taps:0,shake:0,mass:0,turn:0,streak:0,volley:0,issued:0,breeze:0,leaves:0,returned:0,food:0,free:0,gold:0,kills:0,fruit:0,nextFruit:.35,energy:0,breakCD:0,recovered:0,lost:0,reprisal:0,nextLeaf:0,nextBless:.45,ready:{},swordsAt:0}
+ thornRow()
+}
+function spirit(q){
+ if(!state())return
+ if(lv('leaf')>lv('wood'))volley(q.x,q.y,.62,true)
+ else cast(q.x,q.y,.62,true)
+}
+function attackWild(x,y){
+ const a=state()
+ if(!a)return
+ if(cd<=0&&twenty.root()){cd=.66/(speedOf('wood')*run.rs);cast(x,y);fairy.swing()}
+ if(timer>=a.nextLeaf){a.nextLeaf=timer+.66/leafRate();volley(x,y)}
+ if(lv('bombard')&&timer>=a.nextFruit){a.nextFruit=timer+4/speedOf('bombard')*(surge('bombard')?.45:1);fruit(x,y)}
+}
+function aimPoint(){
+ const g=run.woodland,t=autoAttack&&!held&&twenty.aim()
+ return t?{x:t.x,y:t.y}:{x:clamp(g.lastX||300,76,630),y:clamp(g.lastY||200,50,324)}
+}
+function tickWild(dt){
+ const a=state()
+ if(!a||finish)return
+ if(full()&&timer>=a.nextBless){
+  let pool=keys.filter(k=>(lv(k)>0||k==='wood'||k==='leaf'))
+  a.surge=pick(pool.filter(k=>k!==a.surge));a.nextBless=timer+10;a.until=timer+6
+  if(surge('vine'))for(const v of a.vines)v.ready=timer
+  if(surge('rind')){shield(run.max*.24,.25);for(let b of a.thorns)b.hp=b.max}
+  if(surge('bombard'))a.nextFruit=timer
+  events('bless',60,190,2,600)
+ }
+ a.shake=max(0,a.shake-dt)
+ guardTick(a,dt)
+ for(const [k,step] of [['fx',q=>(q.age+=dt)<q.time],['roads',q=>(q.age+=dt)<q.time+.62],['ties',tieTick],['holds',holdStep],['blades',stepShot],['zones',patchTick],['pods',stepPod]]){
+  let old=a[k];a[k]=[]
+  for(const p of old)if(step(p,dt))a[k].push(p)
+ }
+ if(a.leaves>=24&&timer>=a.swordsAt&&twenty.aim())gather(a)
+}
+function gather(a){
+ a.swordsAt=timer+10;a.leaves=0
+ const v=aimPoint(),d=leafPower()
+ events('swords',v.x,v.y,3.62,1,{start:timer})
+ battleSound('rail',.64)
+ // A fan of blades converges at the reticle. A single enemy can take six distinct outgoing and three returning hits.
+ for(let i=0;i<9;i++){
+  const back=i>=6
+  delay(back?2.1+(i-6)*.16:1.19+i*.125,()=>{
+   if(i%2===0)battleSound('whip',1.16)
+   let h=new Set()
+   for(let j=0;j<9;j++)delay(.05*j,()=>{
+    const x=back?648-j*70:77+j*70,mid=back?190:190+(v.y-190)*min(1,(x-76)/max(15,v.x-76))
+    for(const e of en)if(alive(e)&&!h.has(e)&&abs(e.x-x)<43+contactRadius(e)&&abs(e.y-mid)<(back?159:114)+contactRadius(e)){
+     h.add(e);e.wildExpose=timer+5;e.exposeStacks=min(5,(e.exposeStacks||0)+1)
+     damage(e,d,true);if(i%3===0)events('cut',e.x,e.y-9,.2,19)
+    }
+   })
+  })
+ }
+ delay(2.94,()=>{
+  quake(.31);battleSound('rail',.82)
+  const swept=new Set()
+  for(let i=0;i<16;i++)delay(.024*i,()=>{
+   for(let e of en)if(alive(e)&&!swept.has(e)&&e.x<98+i*41){
+    swept.add(e);damage(e,5*d,true);events('cut',e.x,e.y-14,.32,43)
+   }
+  })
+ })
+}
+const arts=[['万根朝天',22,'wood'],['天动万象',25,'bombard'],['森罗逆鳞',12,'rind'],['荆棘铁处女',12,'rind'],['过来吧你！',22,'vine']]
+function active(){return !!state()&&arts.some(t=>has(t[0]))}
+function available([name,t,k]){return !(state().ready[k]>timer)&&(k!=='rind'||state().energy>=1)}
+function fire(opt){
+ const a=state()
+ if(!a||mode!=='night'||paused||run.intro||finish||twenty.modal()||finale27||emberHost.film)return
+ const choice=opt||arts.find(t=>has(t[0])&&available(t))
+ if(!choice||!available(choice))return
+ const [name,time,k]=choice,{x,y}=aimPoint()
+ a.ready[k]=timer+time
+ if(k==='wood'){
+  const z=area(k)*run.ra,d=rootPower()
+  if(form(k)==='地脉穿刺'){
+   for(let n=0;n<3;n++)delay(.44*n,()=>{
+    battleSound('root',.65);quake(.21)
+    for(let j=0;j<6;j++)road(70,92+j*38,638,63+j*50,1.35*z,d*1.8,3,true)
+   })
+  }else if(form(k)==='绞杀根须'){
+   for(let e of en)if(alive(e)){
+    bind(e,d*2);events('bind',e.x,e.y,.8,35)
+    for(let i=0;i<9;i++)delay(i*.22,()=>{if(alive(e))stab(e.x,e.y,.98*z,d*.85,'twig')})
+   }
+  }else{
+   for(let i=0;i<7;i++)delay(i*.15,()=>{
+    for(let j=0;j<4;j++)stab(92+i*87,70+j*79,2.11*z,2.5*d,'giant')
+   })
+  }
+ }else if(k==='bombard'){
+  const d=fruitPower(),f=form(k)
+  events('celestial',x,y,2.65,1)
+  battleSound('rail',.55)
+  delay(1.36,()=>{
+   quake(.44);battleSound('blast',.76)
+   hitArea(x,y,92*area(k),d*4,e=>launchUp(e,1.95,d))
+   perksAt(x,y,d,f,0,true)
+   if(has('好恶心！'))fieldPatch('rot',x,y,98,6,d)
+   if(f==='葡萄')grape(x,y-45,x,y,d,26)
+   if(f==='椰子')roll(x,y,d*2,true)
+   if(f==='西瓜')for(let j=0;j<6;j++)pod(x+cos(j)*91,y+sin(j)*75,d*.45,'小瓜',0,false,x,y,.44,1)
+  })
+  delay(1.52,()=>{hitArea(x,y,207*area(k),2.5*d);battleSound('root',.7)})
+  delay(1.78,()=>{hitArea(x,y,730,1.5*d);quake(.19)})
+ }else if(k==='vine'){
+  a.castX=x;a.castY=y
+  const all=en.filter(e=>legal(e)&&!e.heldWild).sort((a,b)=>dist(a,{x,y})-dist(b,{x,y})).slice(0,12)
+  all.forEach((e,i)=>grab(newTrap(i),e,true,false,i))
+  if(!all.length)for(let i=0;i<9;i++)delay(i*.14,()=>{let q=near(x,y,700);if(q)grab(newTrap(i),q,true,true,i)})
+ }else{
+  const charges=a.stored
+  a.energy=0;a.stored=new Set()
+  const d=power(k)*run.max*.52
+  if(name==='森罗逆鳞'){
+   events('rage',73,188,.99,420)
+   delay(.28,()=>{
+    quake(.22);battleSound('blast',.85)
+    for(let i=0;i<72;i++)shot(58,47+i*4,(i%9-4)*.072,.21*d,{kind:'thorn',s:650,reach:670,pierce:60,width:5,then:e=>{
+     if(charges.has('toxin'))venom(e,d)
+    }})
+    hitArea(80,182,315,d*.5)
+    if(charges.has('shot'))for(const e of en)if(alive(e)&&e.x>175)shot(65,e.y,0,.35*d,{kind:'thorn',reach:630,s:720})
+    if(charges.has('blast'))burst(x,y,99,d*.72)
+    if(charges.has('boss'))stab(x,y,3,d,'giant')
+   })
+  }else{
+   events('cage',x,y,1.26,115)
+   hitArea(x,y,115,0,e=>hold(e,1))
+   delay(.79,()=>{quake(.32);battleSound('root',.55);hitArea(x,y,120,d*3.8)})
+  }
+ }
+}
+function hud(){
+ const a=state()
+ if(!a||finish||run.intro)return
+ let n=0
+ for(const t of arts)if(has(t[0])){
+  let [name,s,k]=t,x=532,y=321-29*n++,p=max(0,(a.ready[k]||0)-timer),h=hit(x,y,101,25,()=>{fire(t);held=false}),on=available(t)
+  tile(x,y,101,25,h?'#305e49':'#112733ed',on?'#ffd56e':'#597474')
+  icon(k,x+13,y+12,form(k),.54)
+  txt(p?name+' '+Math.ceil(p):k==='rind'&&!on?name+' '+floor(a.energy*100)+'%':name,x+59,y+12,on?11:9,on?G:'#bdd4c7')
+  bar(x+2,y+20,97,4,p?1-p/s:k==='rind'?a.energy:1,on?'#ffd668':'#76c689')
+ }
+ if(has('万叶归宗')){tile(11,319,100,26,'#10202bdf','#528971');txt('灵叶  '+a.leaves+' / 24',61,330,10,'#9cffe0');bar(16,337,90,5,a.leaves/24,'#4bedb0')}
+ if(a.until>timer){tile(204,325,212,20,'#182f29df','#648471');txt('世界树的祝福  ·  '+greenWeapons[a.surge]+'  '+Math.ceil(a.until-timer)+'秒',310,335,10,'#c1ff95')}
+}
+function shake(){
+ let q=state()?.shake
+ if(q>0&&mode==='night')c.translate(round(9*q*sin(timer*113)),round(13*q*cos(timer*85)))
+}
+
+// Paint to the same 640 x 360 grid as the forest. Hand-drawn silhouettes use a limited ramp and hard rim lights.
+const TAU=pi*2,cl=t=>max(0,min(1,t)),ease=t=>cl(t)**2*(3-2*cl(t)),mix=(a,b,t)=>a+(b-a)*t
+const sprites=new Map()
+let buffer
+function layerAt(fn){
+ if(mode!=='night'||!state())return
+ if(!buffer){buffer=document.createElement('canvas');buffer.width=640;buffer.height=360}
+ const base=c
+ c=buffer.getContext('2d');c.imageSmoothingEnabled=false;c.clearRect(0,0,640,360);c.save()
+ try{fn(state())}finally{c.restore();c=base}
+ c.save();c.imageSmoothingEnabled=false;c.drawImage(buffer,0,0);c.restore()
+}
+function poly(points,ink,edge='',w=1){
+ c.beginPath();c.moveTo(points[0],points[1])
+ for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1])
+ if(ink){c.closePath();c.fillStyle=ink;c.fill()}
+ if(edge){c.strokeStyle=edge;c.lineWidth=w;c.stroke()}
+}
+function pen(p,k,w=1){poly(p,null,k,w)}
+function ellipse(x,y,r,h,k,w=0,t=0,a=0,b=TAU){
+ if(!(r>0&&h>0))return
+ c.beginPath();c.ellipse(x,y,r,h,t,a,b)
+ if(!w){c.fillStyle=k;c.fill()}else{c.lineWidth=w;c.strokeStyle=k;c.stroke()}
+}
+function flare(x,y,r,k,ratio=1){
+ c.save();c.translate(x,y);c.scale(1,ratio)
+ let g=c.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,k);g.addColorStop(1,k.slice(0,7)+'00')
+ c.fillStyle=g;c.fillRect(-r,-r,r*2,r*2);c.restore()
+}
+function star(x,y,s,k){poly([x-s,y,x-1,y-1,x,y-s*1.35,x+1,y-1,x+s,y,x+1,y+1,x,y+s*1.35,x-1,y+1],k);box(x-1,y-1,2,2,'#fffce8')}
+function sprite(key,x,y,w,h,t,fn,s=64){
+ let img=sprites.get(key)
+ if(!img){
+  const b=c;img=document.createElement('canvas');img.width=img.height=s
+  c=img.getContext('2d');c.translate(s/2,s/2);c.lineJoin='round'
+  try{fn()}finally{c=b}
+  sprites.set(key,img)
+ }
+ c.save();c.translate(round(x),round(y));if(t)c.rotate(t)
+ c.imageSmoothingEnabled=false;c.drawImage(img,-w/2,-h/2,w,h);c.restore()
+}
+function blade(x,y,w,t=0,superb=false,moon=false,h=w*.75){
+ sprite('s'+(+superb)+(+moon),x,y,w,h,t,()=>{
+  const p=superb?['#004658','#007778','#00be94','#63ffbf','#e0ffb2','#ffffed']:['#152535','#165645','#248f53','#60c845','#b5ed60','#fff7ac']
+  if(moon){
+   poly([-10,-30,2,-24,11,-12,15,1,11,14,1,25,-13,30,-4,17,0,4,-1,-8],p[2],p[0],3)
+   poly([-9,-29,4,-21,12,-8,14,3,9,16,-4,27,6,13,9,0,5,-14],p[4])
+   pen([-7,-28,3,-21,11,-9,14,3,8,18,-9,28],p[5],2)
+   return
+  }
+  poly([-30,13,-21,6,-19,-3,-11,-10,3,-14,17,-12,31,-11,20,-1,11,10,4,10,5,8,-6,14,-17,11,-20,9],p[0],p[0],2)
+  poly([-22,7,-17,-4,-9,-9,1,-12,21,-10,27,-11,8,-3,-14,5],p[3])
+  poly([-18,7,-3,1,23,-9,12,5,4,8,6,5,-8,12],p[2])
+  poly([-16,0,-9,-7,1,-11,18,-10,4,-8],p[4])
+  poly([-17,9,-4,7,10,1,-6,12],p[1])
+  for(let i=0;i<3;i++){let a=-13+i*9,b=4-i*3;pen([a-2,b-8,a+2,b,a+7,b+3],p[1],1.6)}
+  pen([-29,13,-11,3,6,-4,28,-11],p[4],2)
+  pen([-7,1,10,-6,28,-11],p[5],1.4)
+ })
+}
+function fruitIcon(k,x,y,r,t=0,gold=false){
+ sprite('p'+k+gold,x,y,r*2.55,r*2.55,t,()=>{
+  const ring=(x,y,a,b,p)=>{ellipse(x,y,a+2,b+2,'#251932');ellipse(x,y,a,b,p[0]);ellipse(x-1,y-3,a-2,b-3,p[1]);ellipse(x-a*.4,y-b*.5,a*.28,b*.17,p[2]);box(x-a*.48,y-b*.65,3,2,W)}
+  const red=['#7e1326','#e63226','#ff9360'],yellow=['#b85819','#ffba19','#fff486'],v=gold?yellow:null
+  if(k==='葡萄'||k==='小葡萄'){
+   let p=v||['#472562','#9653bb','#f694fa']
+   if(k==='小葡萄')ring(0,0,23,23,p)
+   else{for(let j=3;j>=0;j--)for(let i=0;i<4-j;i++)ring((i-(3-j)/2)*11,-9+j*10,8,8,p);blade(5,-19,31,-.25)}
+  }else if(k==='辣椒'){
+   const p=v||red
+   poly([-27,20,-14,12,-10,2,-7,-12,1,-20,10,-20,18,-15,20,-6,12,10,0,18,-14,22],p[0],D,3)
+   poly([-24,20,-10,11,-4,-9,4,-16,15,-11,13,-3,6,9,-4,14],p[1])
+   pen([-6,4,-2,-8,4,-12],p[2],3)
+   poly([-3,-17,7,-22,14,-20,23,-25,26,-22,17,-16,20,-8,11,-14,4,-11,6,-17],'#70ac43','#213133',2)
+  }else if(k==='香蕉'){
+   const p=k==='香蕉'||v?yellow:red
+   poly([-22,-15,-14,-11,-10,1,0,5,12,-1,15,-16,22,-21,26,-19,21,-10,23,1,18,13,10,20,-3,21,-16,14,-22,3],p[0],D,3)
+   poly([-20,-10,-11,3,1,9,14,-1,16,-12,20,-11,20,1,12,12,0,17,-13,12],p[1])
+   pen([-17,-3,-12,6,1,12,11,7,17,-3],p[2],3)
+   if(k==='辣椒')blade(19,-14,22,.2)
+  }else if(k==='椰子'){
+   ring(0,0,24,24,v||['#55273a','#ac5a2d','#e5994f'])
+   for(let j=0;j<3;j++)ellipse(cos(j*2)*7-4,sin(j*2)*8-5,3,4,D)
+   for(let j=0;j<5;j++)pen([-19+j*7,6,-15+j*7,13,-11+j*6,17],'#80412b',2)
+  }else if(k==='西瓜'||k==='小瓜'){
+   ring(0,0,24,24,v||['#154047','#51ae42','#bdff71'])
+   for(let j of [-2,-1,0,1,2])pen([3*j,-21,j*7,-12,j*9,0,j*6,14,3*j,21],gold?'#c77917':'#235f38',4)
+   ellipse(-8,-12,5,2,'#eeffa8')
+  }else if(k==='榴莲'){
+   for(let i=0;i<14;i++){let z=i*TAU/14;poly([16*cos(z-.34),16*sin(z-.34),28*cos(z),28*sin(z),16*cos(z+.34),16*sin(z+.34)],'#aab734',D,2)}
+   ring(0,0,19,20,v||['#596632','#c0b328','#fef273'])
+   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){let a=j*10,b=i*10;poly([a-4,b+3,a,b-7,a+5,b+1,a+2,b+5],'#6b7222');poly([a-4,b+2,a,b-6,a+1,b],'#fff17a')}
+  }else{
+   const p=v||red
+   poly([0,-14,9,-19,20,-16,25,-6,23,8,15,21,8,24,0,22,-10,24,-19,17,-25,3,-24,-9,-17,-17,-8,-18],p[0],D,3)
+   poly([-21,-7,-16,-15,-9,-16,1,-11,11,-17,20,-11,22,-4,17,7,9,15,-4,20,-16,13],p[1])
+   ellipse(-11,-7,7,4,p[2]);box(-15,-10,6,3,W);pen([-2,-12,2,-24,6,-28],'#663635',5);blade(11,-21,28,-.18)
+  }
+ })
+}
+function icon(k,x,y,name,s=1){
+ if(k==='bombard')return fruitIcon(name,x,y,13*s)
+ if(k==='leaf'){
+  if(name==='暴雨梨花')for(let i=-1;i<=1;i++)blade(x+i*6,y,22*s,-.8+i*.25,true,false,5*s)
+  else blade(x,y,31*s,-.45,true,name==='巨型月牙',26*s)
+  return
+ }
+ if(k==='vine')return greenEmblem(k,x,y)
+ c.save();c.translate(x,y);c.scale(s,s)
+ if(k==='rind'){
+  poly([-11,-9,0,-13,11,-9,10,5,0,14,-10,5],'#8b5042','#39252b',2)
+  pen([-7,-7,0,-10,7,-7,6,3,0,10,-6,3,-7,-7],'#f6ae59',2)
+  blade(0,0,13,-.7)
+ }else if(name==='地脉穿刺'){
+  for(let i=0;i<4;i++)rootSpire(-12+8*i,7+sin(i*2)*3,.21+.08*i,1,i)
+  pen([-14,9,-6,6,1,9,12,6],'#f3bc62',2)
+ }else if(name==='绞杀根须'){
+  ellipse(0,0,9,9,'#943544')
+  for(let j=-1;j<=1;j++)ellipse(0,j*5,11,3,'#e3be65',2,-.42)
+ }else rootSpire(-2,11,.64,1,1)
+ c.restore()
+}
+
+// A pulse travels through a tapered woody spline. Bark and its contact shadow share the same projected centreline.
+const bark=['#241b2c','#492637','#70393a','#a95333','#db8446','#fbbf5c','#ffeeb1']
+function rootSpire(x,y,z,p,side,ember=false){
+ c.save();c.translate(round(x),round(y));c.scale(z*(side%2?1:-1),z*max(.01,p));c.rotate((1-p)*-.26)
+ const b=bark
+ poly([-14,2,-8,-6,-9,-13,-6,-24,2,-32,6,-42,7,-32,4,-23,4,-17,10,-10,9,-6,15,3,4,1,-1,5,-6,1],b[1],b[0],2)
+ poly([-11,0,-5,-10,-7,-15,-4,-24,4,-33,5,-38,4,-26,0,-21,0,-14,5,-10,10,-1,2,-4,-2,-6,-4,0],b[3])
+ poly([-9,-2,-3,-13,-5,-19,4,-31,6,-37,1,-24,-2,-18,2,-11,-1,-5,-2,-10],b[4])
+ poly([-8,-6,-12,-15,-17,-21,-9,-17,-4,-11],b[2],b[0],1)
+ pen([-16,-20,-10,-16,-6,-10],b[5],1.4)
+ poly([3,-19,11,-22,16,-29,13,-21,6,-15],b[2],b[0],1.1)
+ pen([5,-18,12,-22,16,-29],b[4])
+ pen([-5,-5,-2,-12,-4,-18,2,-26,6,-41],ember?'#ffffa6':b[5],1.7)
+ pen([-2,-19,4,-28,6,-41],b[6],1.25)
+ pen([7,-5,6,-10,1,-15,2,-22],b[3],1.4)
+ pen([-5,1,1,-8,4,-3],b[4],1.3)
+ if(ember){pen([3,-6,-1,-12,2,-20,1,-24,6,-39],'#ffc744',4);pen([3,-6,-1,-12,2,-20,1,-24,6,-39],W,1.5)}
+ c.restore()
+}
+function branchArt(q){
+ const {x,y,u,v,z,age,time,length,dragon,wave}=q
+ const end=cl(age/time),start=cl((age-.56)/time),size=(dragon?1.5:1)*min(2,z)
+ if(end<=start)return
+ let n=max(3,Math.ceil(length*(end-start)/5)),cx=[],cy=[],cw=[],light=[],dust=[]
+ for(let i=0;i<=n;i++){
+  const t=mix(start,end,i/n),d=age-t*time,bend=t*length*.059+wave
+  let px=mix(x,u,t),py=mix(y,v,t)+sin(t*pi)*(sin(bend)*3+sin(bend*2.4)*1.2)
+  let w=(4+sin(bend+cos(2*bend))*1.05+sin(t*length*.37)*.55)*size*ease((.56-d)*5)*(.6+.4*(1-t))
+  let h=(2*size+size*max(0,sin(bend*.69+age*8))*6+size*11*max(0,1-d*7))*ease((.56-d)*5)*ease(d*26)
+  cx.push(px);cy.push(py-h);cw.push(w*ease(d*27));dust.push(px,py);light.push(px,py-h-1)
+ }
+ pen(dust,'#15162996',8*size);pen(dust,'#392337cc',4*size)
+ for(let [ratio,offset,k] of [[1.2,0,bark[0]],[1,0,bark[1]],[.78,-.18,bark[2]],[.47,-.45,dragon?'#d65e21':bark[3]],[.23,-.6,bark[4]]]){
+  let points=[]
+  for(let i=0;i<=n;i++)points.push(cx[i],cy[i]+cw[i]*(offset-ratio))
+  for(let i=n;i>=0;i--)points.push(cx[i],cy[i]+cw[i]*(offset+ratio))
+  poly(points,k)
+ }
+ for(let i=1;i<n;i++){
+  const w=cw[i],x=cx[i],y=cy[i],r=sin(x*.35)
+  if(w<1)continue
+  if(r>.5)pen([x-4,y-w*.74,x,y-w*.88,x+2,y-w*.61],bark[5],1.3)
+  if(r<-.6)pen([x-2,y-w*.5,x+1,y,x,y+w*.88],bark[1])
+ }
+ for(let j=1;j*27<length;j++){
+  const t=j*27/length,d=age-time*t
+  if(t>end||t<start)continue
+  const i=round((t-start)*n/(end-start)),dir=j%2?1:-1,x=cx[i],y=cy[i],w=cw[i]
+  const pts=[x,y,x+6,y+4*dir,x+9,y+9*dir,x+15,y+10*dir,x+21,y+16*dir]
+  pen(pts,bark[0],max(1,w*.86));pen(pts,bark[3],max(1,w*.47))
+  if(w>2)pen(pts.slice(0,6),bark[5])
+  if(d<.36)for(let l=0;l<3;l++){
+   let p=d/.36;box(x+4+l*6-15*p,y-(13+l*3)*sin(pi*p)+9*dir,3-l*.6,3-l*.5,[bark[2],bark[4],G][l])
+  }
+ }
+ if(age<=time){
+  let x=cx[n],y=cy[n];flare(x,y-3,28*size,'#ffbe486b')
+  c.save();c.translate(x,y);c.rotate(1.01+angle(q.x,q.y,u,v));rootSpire(0,0,.6*size,1,1,true);c.restore()
+  pen(light.slice(-14),'#ffdf7d',2)
+  star(x+13*size,y-11*size,4,'#ffda60')
+ }
+}
+function vinePath(x,y,u,v,z=1,phase=0){
+ let path=[]
+ for(let j=0;j<=16;j++){
+  let f=j/16,arc=sin(f*pi)
+  path.push(mix(x,u,f)+arc*6*sin(f*5+phase),mix(y,v,f)+arc*(13+6*sin(f*6+phase)))
+ }
+ pen(path,'#14242c',6*z);pen(path,'#21604b',4*z)
+ pen(path.map((t,i)=>i%2?t-1:t),'#91c848',1.4*z)
+ for(let i=4;i<31;i+=8)blade(path[i],path[i+1]-1,10*z,phase*.12+(i%3-1)*1.6)
+}
+function ground(){layerAt(a=>{
+ for(let p of a.zones){
+  const {x,y,r,k}=p
+  c.save();c.globalAlpha=cl((p.end-timer)*2)
+  if(k==='mine'||k==='skin')fruitIcon(k==='mine'?'小葡萄':'香蕉',x,y,6,.95)
+  else{
+   let hot=k==='fire',wet=k==='juice'
+   ellipse(x,y,r,r*.69,hot?'#e9331d59':wet?'#38abc477':'#5024508a')
+   if(!hot&&!wet)fruitIcon(form('bombard')||'苹果',x,y,7,-1.8)
+   for(let i=0;i<9;i++){
+    let t=(timer*1.3+i*.34)%1,h=14*t,j=i*2.4,u=x+cos(j)*r*.84,v=y+sin(j)*r*.56
+    if(hot){poly([u-4,v,u+sin(timer*8+i)*3,v-h-3,u+4,v],'#ff6627d9');box(u,v-h*.5,2,h*.55,'#ffde56')}
+    else{ellipse(u,v-h,1+t*3,1+t*3,wet?'#76eaff7d':'#a8eb777d');dot(u-1,v-h-1,0,W)}
+   }
+  }
+  c.restore()
+ }
+ for(let q of a.roads)branchArt(q)
+ for(let b of a.thorns)if(b.hp){
+  let x=b.x,y=b.y
+  ellipse(x,y,13,min(33,b.reach),'#18213292')
+  for(let j=-2;j<=2;j++){
+   let v=y+j*min(12,b.reach*.34)
+   vinePath(x-6,v+7,x+6,v-9,.95,j)
+   for(let i=0;i<3;i++)poly([x-1,v+i*4,x+15+sin(i+j)*5,v-7+i*4,x+3,v+5+i*4],b.flash>timer?W:'#db6553','#552435',1)
+   if(has('荆棘开花'))star(x-2,v-6,4,'#ffe879')
+  }
+  bar(x-11,y-b.reach*.66-13,22,4,b.hp/b.max,'#74d85c')
+ }
+ for(const q of a.fx)if(q.kind==='root')ellipse(q.x,q.y,13*q.size,5*q.size,'#211324b5')
+})}
+function particle(q,t){
+ const {kind:k,x,y,size:s}=q,b=1-t
+ if(k==='root'){
+  const up=q.big?.21:.17,p=ease(t/up)*(.92+.12*sin(t*5))*ease((1-t)/.49)
+  const z=s*(q.tiny?.54:1)
+  if(t<.29){ellipse(x,y,20*s*t*4,5*s*t*4,'#f9b94d9c',1.3);flare(x,y,25*s,'#ffc35082')}
+  rootSpire(x,y,z,p,floor(x),q.big)
+  if(t<.56)for(let i=0;i<4;i++)box(x+(i-2)*5*z,y-(9+i*5+t*35)*z,1,4*z,'#ffe577')
+ }else if(k==='ward'||k==='bind'||k==='bless'||k==='rage'){
+  let r=s*ease(t)
+  ellipse(x,y,r,r*.73,k==='rage'?'#ff6968':'#8dffc6',2*b)
+  for(let j=0;j<16;j++)blade(x+cos(j*2.4)*r,y+sin(j*2.4)*r*.75,7+8*b,j*2.4+t,true)
+ }else if(k==='cut'){
+  let r=s*sin(pi*t);poly([x-r,y+r*.68,x,y-3,x+r,y-r*.68,x,y+3],'#beffc5');star(x,y,r*.18,W)
+ }else if(k==='eddy'){
+  for(let i=0;i<15;i++){
+   let h=i*2.4+t*16,v=y+8-i*2+sin(h)*5,u=x+(q.moving?t*106:0)+cos(h)*s*(.33+i/18)
+   blade(u,v,12,sin(h)*.45,true)
+  }
+ }else if(k==='lash'){let h=sin(t*pi);vinePath(x,y,mix(x,q.u,h),mix(y,q.v,h),1.4,t*7)}
+ else if(k==='dust'||k==='burst'||k==='flame'){
+  let burn=k!=='dust'
+  if(burn){
+   flare(x,y,s*b+2,'#ff9834af')
+   ellipse(x,y,s*(1-b*b),s*.61*(1-b*b),'#ffcd5f',2.5*b)
+  }
+  for(let i=0;i<(burn?16:10);i++){
+   let j=i*2.4+x,r=s*(.42+i%4*.18),u=x+cos(j)*t*r,v=y+sin(j)*r*.6*t-sin(pi*t)*r*.64
+   if(burn)poly([u,v,u+4*b,v-3*b,u+cos(j)*12*b,v+sin(j)*14*b,u-3*b,v+4*b],i%3?G:'#ff693d')
+   else{box(u-1,v,4*b+1,4*b+1,bark[1]);box(u,v,3*b,2*b,bark[i%3+3])}
+  }
+ }
+}
+function organs(a){
+ if(a.until>timer)for(let i=0;i<29;i++){
+  let f=(timer*.32+i*.618)%1
+  star(30+i*21+sin(i+timer)*11,340-f*298,1+sin(pi*f)*2,'#73ffae90')
+ }
+ if(lv('rind')){
+  const edge=[[139,99,-1.26],[121,105,-1.1],[103,115,-.97],[86,127,-.82],[75,145,-.43],[69,164,-.2],[68,185,0],[69,205,.19],[78,224,.52],[91,237,.9],[110,248,1.18],[128,253,1.24],[148,258,1.44]]
+  for(let i=0;i<edge.length;i++){
+   let [x,y,t]=edge[i],r=6+a.energy*(12+i%3*5)
+   c.save();c.translate(x,y);c.rotate(-t)
+   poly([-8,-13,0,-7,6,-15,7,-3,5,5,-1,16,-4,5,-9,10,-6,-3],'#55303b','#231924',1.6)
+   poly([-6,-9,0,-4,5,-12,3,0,-1,12,-1,1,-6,7],'#8f4c36')
+   pen([-4,-6,1,-2,5,-11,4,-3,0,7],'#db9657',1.1)
+   if(has('荆棘树皮')||charged()){
+    poly([-2,6,1,-5,7,-5,r+9,-13,r-1,-1,5,4],a.energy>.72?'#dc4632':'#a74e3d','#3c1b29')
+    poly([0,2,2,-4,7,-4,r+8,-12,6,1],a.energy>.72?'#ff7151':'#efae69')
+    pen([4,-2,7,-3,r+8,-12],'#ffe798',1)
+    if(a.energy>.45)star(r+8,-12,a.energy*3,'#ff4845')
+   }
+   c.restore()
+  }
+ }
+ for(let i=0;i<5;i++){
+  let p=timer-(a.recoil[i]??-1),x=30+i*17,y=53+sin(i)*9,r=p<.32?5*sin(p*24)*(1-p/.32):0
+  pen([x-10,y-12,x-6,y-4,x+r,y+1],'#392436',3)
+  blade(x+r,y,15+r,-.2+sin(timer*2+i)*.12,!!a.surge)
+  if(i<4&&lv('bombard'))fruitIcon(form('bombard')||'苹果',x+1,y+11,6*cl((timer-(a.drop??-1))*1.7),.1*sin(timer*3+i))
+ }
+ for(const v of a.vines)if(!v.holding){
+  let t=timer*2+v.y,x=v.x+17+sin(t)*4,y=v.y+sin(t*1.6)*4
+  vinePath(v.x-21,v.y-31,x,y,1,t)
+  if(v.ready<=timer)star(x,y,3,'#ffed9e')
+  for(let i=0;i<v.chain.length;i++){
+   let u=x+4*sin(t+i*.2),l=y+i*11
+   pen([x,y,u,l],'#80bb37',2)
+   c.save();c.translate(u,l);c.rotate(pi);c.scale(.55,.55);foeArt({...v.chain[i],x:0,y:0});c.restore()
+  }
+ }
+}
+function paint(){layerAt(a=>{
+ organs(a)
+ for(let t of a.ties)if(alive(t.e)&&!t.slot){
+  for(let j=0;j<3;j++)ellipse(t.e.x,t.e.y-4-j*5,10+2*sin(timer*9),4,j===1?'#c89a53':'#95522b',2.5,-.27)
+ }
+ for(let t of a.holds)if(t.age<t.land-.29){
+  let p=ease(t.age/.18),x=mix(t.v.x,t.e.x,p),y=mix(t.v.y,t.e.y-6-(t.e.liftVine||0),p)
+  vinePath(t.v.x-12,t.v.y-12,x,y,1.13,t.age*7)
+  ellipse(x,y,7,4,'#b4dc51',1.8,-.36)
+ }
+ for(let p of a.pods)fruitIcon(p.k,p.x,p.y,p.r||(p.step?5:10),p.age*(p.rolling?10:4),p.gold)
+ for(let p of a.blades){
+  const {x,y,theta:t,kind:k}=p
+  if(k==='thorn'||k==='seed'||k==='chip'){
+   c.save();c.translate(x,y);c.rotate(t)
+   poly([-8,-3,12,0,-8,3],k==='thorn'?'#e04831':'#c68246','#451831')
+   pen([-6,-1,11,0],G,1.3);c.restore()
+  }else{
+   let w=k==='moon'?max(22,p.width*2.3):k==='leaf'?18:k==='pin'?16:10
+   pen([x-cos(t)*22,y-sin(t)*22,x,y],'#7affe583',k==='moon'?5:1.3)
+   blade(x,y,w,t,p.returning||p.orbit||k==='moon',k==='moon',k==='pin'?4:w*.83)
+  }
+ }
+ for(const q of a.fx)if(q.kind!=='plus'&&q.kind!=='swords'&&q.kind!=='celestial'&&q.kind!=='cage')particle(q,q.age/q.time)
+ for(let i=0;i<a.leaves;i++){
+  let t=i*2.4+timer*.6
+  blade(75+cos(t)*45,153+sin(t)*91,13,t+1.5,true)
+ }
+ for(let q of a.fx){
+  if(q.kind==='swords')swordArt(q)
+  if(q.kind==='celestial')cometArt(q)
+  if(q.kind==='cage')for(let i=0;i<28;i++){
+   let u=i*2.4,r=q.size*(1-ease((q.age-.51)/.33))
+   rootSpire(q.x+cos(u)*r,q.y+sin(u)*r,1.34,ease(q.age*3)*ease((1.26-q.age)*3),i,true)
+  }
+  if(q.kind==='plus')txt(q.label,q.x,q.y-q.age*36,11,G)
+ }
+})}
+
+// Hundreds of rendered leaves use nine swept damage fronts in battle.js.
+function swordArt(q){
+ const t=q.age,cx=125,cy=182,fade=ease(t*4)*ease((3.58-t)*2)
+ c.save();c.globalAlpha=.43*fade;box(0,0,640,360,'#00142a');c.restore()
+ if(t<2.25){
+  const l=ease((2.16-t)*1.8)*ease(3*t)
+  flare(cx,cy,210,'#15fff45c')
+  c.save();c.globalAlpha=l
+  for(let j=0;j<3;j++){
+   const r=(62+j*45)*(.58+.42*ease(2.2*t)),rr=r*.91,z=sin(t*1.5+j)*.28
+   ellipse(cx,cy,r,rr,'#09ffd338',6,z)
+   ellipse(cx,cy,r,rr,'#9affde',.94,z)
+   ellipse(cx,cy,r-6,rr-5,'#40eacc96',.9,z)
+   c.save();c.translate(cx,cy);c.rotate(z)
+   for(let i=0;i<48;i++){
+    let b=i*TAU/48+t*(j%2?-1:1)*.43
+    pen([cos(b)*(r-3),sin(b)*(rr-3),cos(b)*(r-(i%4?6:12)),sin(b)*(rr-(i%4?6:12))],i%4?'#98ffda':'#faffbb',.82)
+    if(!(i%6))star(cos(b)*r,sin(b)*rr,4,'#d5ff80')
+   }
+   c.restore()
+  }
+  c.save();c.translate(cx,cy);c.rotate(t*.54)
+  for(let i=0;i<8;i++){
+   c.rotate(pi/4)
+   poly([0,-7,-7,-24,-4,-29,0,-43,6,-28,7,-23],'#02a48499','#adffc9',.95)
+   poly([0,-8,0,-40,4,-24],'#e5ff9b')
+   star(0,-45,2,'#fff7b3')
+  }
+  c.restore()
+  flare(cx,cy,41,'#00ffaa');star(cx,cy,11,W)
+  c.restore()
+ }
+ if(t<2.97)for(let j=0;j<4;j++){
+  const n=[22,34,44,56][j],r=[46,87,129,170][j]
+  for(let i=0;i<n;i++){
+   const seed=(i*.618+j*.26)%1,phase=(i*.382+j*.43)%1
+   const ready=ease((t-seed*.35)/.42),launch=1.14+seed*.79,fly=cl((t-launch)/.47),back=cl((t-2.07-.39*phase)/.47)
+   if(back>=1||!ready)continue
+   const a=i*TAU/n+(j%2?-1:1)*(.53+j*.15)*min(t,1.12)+j
+   const st=sin(min(t,1.12)*1.5+j)*.18
+   const ax=cx+r*(cos(a)-sin(a)*st),ay=cy+r*(sin(a)*.86+cos(a)*st)
+   const x0=mix(37+seed*69,47,seed),y0=63-9*j
+   const dx=cl((q.x-ax)/max(30,694-ax)),mid=cl(q.y/360)*360,ey=44+296*phase
+   let x=mix(x0,ax,ready),y=mix(y0,ay,ready)-sin(pi*ready)*41
+   let theta=mix(a+1.5,angle(ax,ay,q.x,q.y)+.28,ease((t-.70)*3.1))
+   if(back>0){
+    x=mix(676,92,back);y=mix(ey,193,back)+sin(pi*back)*sin(i)*79
+    theta=pi+.29+(y-190)/420
+   }else if(fly>0){
+    let f=fly<dx?fly/max(.01,dx):(fly-dx)/max(.01,1-dx)
+    x=mix(ax,694,fly);y=fly<dx?mix(ay,mid,f)+sin(a)*f*79:mix(mid+sin(a)*79,ey,f)
+    theta=.27+(fly<dx?Math.atan2(mid+sin(a)*79-ay,max(24,q.x-ax)):Math.atan2(ey-mid-sin(a)*79,694-q.x))
+   }
+   if(x>661||y<-12||y>373)continue
+   let w=(j*2+13)*ready
+   if(fly||back){
+    let b=theta-.28,v=42+39*seed,tx=x-cos(b)*v,ty=y-sin(b)*v
+    poly([tx,ty,x,y-2,x+9*cos(b),y+9*sin(b),x,y+2],'#12ffa96b')
+    pen([tx,ty,x,y],back?'#6ef2ff':'#96ffbb',.96)
+   }
+   blade(x,y,w,theta,true,false,w*(fly||back?.64:.86))
+   if((i+j)%6===0)star(x+cos(theta)*5,y+sin(theta)*4,1+2*abs(sin(t*6+i)),W)
+  }
+ }
+ if(t>2.4){
+  const f=ease((t-2.45)*2.2),v=cl((t-2.93)/.44),x=96+v*728,y=189+(q.y-189)*.52,s=1-ease((t-3.29)*3.2)
+  flare(x,y,202,'#00ffba99',.68)
+  if(v>0){
+   c.save();c.globalAlpha=s
+   for(let j=0;j<4;j++){let h=[56,28,11,2][j];poly([0,y-h*.4,x,y-h,x+113,y,x,y+h,0,y+h*.4],['#00fbc937','#0beebc6e','#78ffc9b0',W][j])}
+   for(let i=0;i<46;i++){
+    const u=x-i*17%790,l=y+sin(i*23)*((x-u)*.18+5)
+    pen([u-50,l,u,l],i%3?'#61ffb291':'#eeffe1',1.3)
+    if(i%2)blade(u,l,13,i*7+t*4,true)
+   }
+   c.restore()
+  }
+  if(f){
+   c.save();c.translate(x,y);c.rotate(.21);c.scale(f,1)
+   for(let z of [1.2,1.07,1]){
+    if(z>1){ellipse(0,0,124*z,27*z,'#50fcd655',2.3,-.25);continue}
+    poly([-126,41,-85,15,-68,-3,-52,-4,-56,-9,-32,-22,-5,-33,-13,-27,21,-37,67,-38,122,-42,83,-19,58,-1,36,7,42,1,3,22,-29,30,-15,22,-56,33,-80,31],'#027769','#b5ff96',2)
+    poly([-97,32,-57,-1,-39,-5,-49,-7,-9,-25,14,-30,3,-24,43,-34,110,-40,66,-25,-8,3],'#0ae5a1')
+    poly([-73,10,-39,-2,5,-24,-3,-18,29,-30,99,-38,59,-32,8,-17,-17,-4],'#9affad')
+    poly([-84,30,-31,13,46,-14,95,-31,41,-1,42,-5,7,17,14,9,-33,23,-25,18],'#25d08d')
+    for(let j=0;j<5;j++){
+     const x=-56+j*28,h=16-j*13
+     pen([x+12,h-23,x,h-7,x-14,h+5,x+8,h+7,x+22,h+5],'#00705a',1.75)
+     pen([x+14,h-23,x+2,h-7,x-11,h+5,x+9,h+6],'#cbff88',.96)
+    }
+    poly([-126,42,-32,5,119,-42,-29,11],'#ffffcb')
+    pen([-108,35,-40,12,39,-15,118,-42],W,2.3)
+   }
+   c.restore();star(x+111*f,y-17,14*f,W)
+  }
+ }
+}
+// Visual scale only. The combat timeline and damage radii live in battle.js.
+const appleScale=2.5
+function bigApple(x,y,r,angle){
+ sprite('celestial',x,y,r*2.4,r*2.4,angle,()=>{
+  c.scale(appleScale,appleScale)
+  const p=[-3,-48,-23,-58,-45,-54,-58,-42,-65,-22,-64,-5,-58,19,-49,39,-34,53,-19,56,-5,52,9,55,24,54,38,46,54,23,62,1,63,-20,57,-40,45,-53,27,-58,14,-57]
+  poly(p,'#6e0f24','#4b101e',5);poly(p,null,'#ffad33',2)
+  poly([-4,-40,-24,-55,-42,-51,-55,-39,-61,-21,-57,1,-43,27,-28,43,-11,46,9,39,24,33,43,11,55,-15,52,-35,42,-48,24,-54,15,-50],'#b21025')
+  poly([-6,-40,-23,-54,-42,-48,-54,-38,-58,-26,-53,-6,-40,7,-25,8,-19,-13,-10,-25,4,-25,12,-6,26,5,43,-6,51,-24,43,-42,28,-52,14,-48,3,-37],'#ea211d')
+  poly([-56,-25,-50,-38,-40,-45,-27,-51,-17,-46,-13,-38,-29,-32,-41,-14],'#fd4632')
+  poly([-51,-28,-41,-42,-27,-46,-20,-42,-36,-36,-41,-23],'#ff8651')
+  ellipse(-35,-37,8,4,'#ffecb9',0,-.36)
+  ellipse(31,-43,9,2,'#ffb16c',0,.39)
+  poly([3,-39,14,-50,22,-47,36,-46,22,-51,13,-51],'#ff6954')
+  pen([-24,-46,-8,-38,3,-38,20,-46],'#861527',4)
+  for(let j=0;j<68;j++){
+   let u=53*cos(j*2.4)*Math.sqrt(j/68),v=48*sin(j*2.4)*Math.sqrt(j/68)
+   if(abs(u)<10&&v<-32)continue
+   let k=v>10?'#fc513628':'#ffb26435'
+   pen([u-1,v+2,u+1,v,u+2,v-3],k,j%3*.55+.75)
+  }
+  pen([-60,-23,-55,-36,-47,-45,-34,-53,-27,-53],'#ffab58',1.5)
+  pen([-61,-9,-56,10,-45,32,-27,48,-16,52],'#f9661b',1.6)
+  pen([23,48,40,34,52,15,59,-4],'#fd5024',2)
+  for(let v of [[-44,39,-39,20,-26,9,-28,-5,-17,-15,-18,-30,-26,-45],[-26,9,-8,15,1,8,11,11,21,-6,16,-19,21,-32,34,-40],[1,8,4,-9,-4,-18,-3,-27],[10,11,8,24,20,38,21,52],[21,-6,36,-3,42,-12,51,-16,59,-12],[-8,15,-11,23,-4,33,-10,49],[-27,-5,-36,-9,-40,-20,-51,-17,-63,-28],[8,24,28,18,42,22,49,16,59,13],[-39,20,-47,17,-52,5,-60,1],[21,-32,12,-39,16,-49]]){
+   pen(v,'#ff4c12',5.5);pen(v,'#ff9a13',3.2);pen(v,'#fff496',1.55)
+  }
+  for(let [u,v] of [[-27,-6],[-38,19],[21,-6],[1,8],[8,24],[-35,-37],[42,22],[18,-28]])star(u,v,4,'#fff482')
+  poly([-6,-40,-3,-62,5,-74,14,-71,4,-54,3,-40],'#8e3719','#3d1f1b',2)
+  pen([-3,-47,1,-63,8,-72],'#ffb959',2)
+  blade(-22,-62,48,.77);blade(29,-61,58,.15)
+ },160*appleScale)
+}
+function cometArt(q){
+ const t=q.age,u=t-1.36,x=q.x,y=q.y,wind=cl(t/1.36),r=(64+10*wind)*appleScale
+ if(u<.11){
+  const drop=.68*(1-(1-wind)**3)+.32*wind**7
+  const h=mix(-r,clamp(y-48,120,194),drop)+sin(wind*pi)*76+max(0,u)*70
+  c.save();c.globalAlpha=ease(t*3)
+  ellipse(x,y,r*(.47+.63*wind),r*(.12+.19*wind),'#2c101b97')
+  for(let i=0;i<3;i++)ellipse(x,y,118-i*13-39*wind,34-i*3-10*wind,i===1?'#fff6aa':'#ffa221',1.5)
+  // At the edge, enter from inside the frame and reach the reticle on the exact impact frame.
+  c.translate((clamp(x,182,458)-x)*(1-ease((wind-.52)/.48)),0)
+  flare(x,h,r*1.63,'#ff4f0eb0')
+  for(let i=0;i<62;i++){
+   const dx=sin(i*51)*r*.94,z=sin(i*90+t*9),w=5+abs(z)*12
+   let l=h-r*.72-(1+sin(i*137+t*11))*88
+   poly([x+dx-w,h,x+dx-w*.4,l+45,x+dx+2*z,l-54,x+dx+w,h],i%4?'#f1391066':'#ffb821a8')
+   if(i%3===0)pen([x+dx,h-12,x+dx,l],'#ffde67',1)
+  }
+  for(let i=0;i<56;i++){
+   const f=(t*.83+i*.217)%1,b=i*2.4+t*3,a=x+cos(b)*(r+f*54),v=h+r*(.79-f*2.1)
+   if(i%3===0)blade(a,v,14,b)
+   else pen([a,v,a+5*sin(b),v-f*24],'#ffda61',1.3)
+  }
+  for(let i=0;i<3;i++)ellipse(x,h+r*(.42-i*.64),r*1.21,r*.24,'#ffea92',2,-.25,pi,TAU)
+  bigApple(x,h,r,-.13+.21*wind)
+  for(let i=0;i<4;i++){
+   const g=i*1.4+t*8,v=h+r*(.43-i*.59)
+   ellipse(x,v,r*1.21,r*.24,'#fff8d1',3,-.23,g,g+1.65)
+   ellipse(x,v-7,r*1.25,r*.27,'#ffaf39',1.5,-.23,g+.25,g+2.4)
+  }
+  c.restore()
+ }
+ if(u<0)return
+ let f=cl(u/.78),speed=1-(1-f)**3,g=1-ease((u-.54)/.72)
+ c.save();c.globalAlpha=g
+ if(u<.13)box(0,0,640,360,'#fff5b258')
+ ellipse(x,y,108*speed,46*speed,'#502332c9')
+ for(let j=0;j<24;j++){
+  let b=j*2.4,l=speed*(85+sin(j*12)*42),p=[x,y]
+  for(let i=1;i<=6;i++)p.push(x+cos(b)*l*i/6+sin(j+i*34)*5,y+sin(b)*l*i/11+cos(j+i)*5)
+  pen(p,'#532321',4);pen(p,'#ff8124',2.2);pen(p.slice(0,8),'#fff39d',1)
+ }
+ for(let i=0;i<4;i++){
+  let p=cl((u-i*.063)/.68),r=(1-(1-p)**2)*(i?271-i*26:582)
+  ellipse(x,y,r,r*.4,'#ff811359',11*(1-p))
+  ellipse(x,y,r,r*.4,'#ffc442',5*(1-p))
+  ellipse(x,y,r-1,r*.4,'#fffcca',2.4*(1-p))
+ }
+ flare(x,y,213,'#ffb02cde',.44)
+ if(u<.36){
+  for(let i=0;i<26;i++){
+   let z=i*2.4,r=(151+66*sin(i*13))*sin(pi*(.14+u*2.25)),dx=cos(z)*r,dy=-abs(sin(z))*r
+   poly([x-12,y,x+dx,y+dy,x+12,y],'#ff8c1e')
+   poly([x-7,y,x+dx*.89,y+dy*.85,x+8,y],'#fff5a5')
+  }
+  star(x,y,36,'#fffccc')
+ }
+ if(u<.075){c.restore();return}
+ for(let i=0;i<78;i++){
+  let k=cl(u/(.67+.34*abs(sin(i)))),b=i*2.4,l=sin(k*pi),a=x+cos(b)*(89+speed*(100+i%8*13)),v=y+sin(b)*speed*68-l*(90+i%6*22)
+  if(i%7===0){
+   let size=(1.38+.48*cos(i*17))*(1-.5*k)
+   c.save();c.translate(a,v);c.rotate(b+t*8);c.scale(size,size)
+   poly([-16,-6,-3,0,14,-7,9,6,-1,9,-12,6],'#ffcd74','#821224',3)
+   pen([-14,1,-6,6,4,6,11,-1],'#f43e20',4)
+   pen([-12,-3,-3,1,11,-5],W,2);c.restore()
+  }else if(i%4){
+   const size=2+i%5
+   poly([a-size,v-1,a-2,v-size,a+size,v-1,a+1,v+size],bark[i%4+1],D,1);box(a-2,v-size,4,2,bark[5])
+  }else star(a,v,2+l*5,'#ffb321')
+ }
+ c.restore()
+}
+
+return {treeSkill,rankChildren,seed,grow,forms,evolutionPanel,evolve,form,icon,newDay,draft,spirit,state,begin,attackWild,tickWild,collapse,blocked,cover,protect,charge,lift,ground,paint,hud,active,fire,shake}
+})()
+
 const backgroundPlay=(()=>{
  let stamp=null,owed=0,wake=null,replaying=false
  function releaseInput(){
@@ -27533,6 +29266,7 @@ window.onkeydown=e=>{
   if(!e.repeat)keeper.cancel()
   return
  }
+ if(e.code==='Space'&&mode==='night'&&!dialog&&!paused&&sprigs.active()){e.preventDefault();if(!e.repeat)sprigs.fire();return}
  if(e.code==='Space'&&ownsArcana()){
   e.preventDefault?.()
   if(!e.repeat)castArcana()
