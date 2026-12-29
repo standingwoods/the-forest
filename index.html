@@ -817,7 +817,7 @@ const fairy=(()=>{
   done('attack');outside=0
  }
  function combat(){
-  if(run.intro||finish||paused||autoAttack||!twenty.root()||!needs('attack'))return
+  if(run.intro||finish||paused||autoAttack||!(twenty.root()||learned('leaf')||learned('bombard'))||!needs('attack'))return
   const q=lessonEnemy(),bad=mx>range(my)&&my>41&&my<339&&held
   if(!bad)outside=0
   else if(!outside)outside=t
@@ -1062,7 +1062,7 @@ function writeCheckpoint(){
  }
  let data={...rest,nodes:nodes.map(pack),green:[...run.green],
  tech:{...tech,got:[...tech.got],cloud:[],shells:[],guns:tech.guns.map(({i,q,slot})=>({i,q,slot}))}}
- let snap={version:1,rules:'grove203',tag:Date.now()+'-'+(++saveSequence),phase:mode,data,army:RPG,skills:runSkills,points,
+ let snap={version:1,rules:'grove205',tag:Date.now()+'-'+(++saveSequence),phase:mode,data,army:RPG,skills:runSkills,points,
  selected:all.indexOf(selected),view,chosen,breed,breeding,roster,listOpen,speed,
  pan:mapMove?{...mapMove,time:T-mapMove.time}:null,
  growing:growing?{i:all.indexOf(growing.o),t:growing.t}:null}
@@ -1086,7 +1086,7 @@ function saveRun(){
 }
 function continueRun(){
  let s=readCheckpoint()
- if(s&&s.rules!=='grove203'){location.replace(s.rules==='grove20'?'./season20.html':s.rules?'./season30.html':'./classic.html');return}
+ if(s&&s.rules!=='grove205'){location.replace(s.rules==='grove203'?'./season204.html':s.rules==='grove20'?'./season20.html':s.rules?'./season30.html':'./classic.html');return}
  if(!s){checkpoint=null;note('无法读取存档');return}
  let r=s.data
  try{
@@ -2880,7 +2880,7 @@ function woodPulse(w,n,top){
   }
  }
  let pine=learned('pine'),moonBlade=learned('crescent')
- if(learned('canopy')){
+ if(learned('leaf')){
   if(leaf>.1){
    let fx=g.sapFx.emitX,fy=g.sapFx.emitY
    if(fx!=null){
@@ -2999,7 +2999,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.4'
+const gameVersion='20.5'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3139,7 +3139,7 @@ if(!difficultyOpen){
 if(checkpoint&&!difficultyOpen){
  tile(432,194,188,53,'#102729ed','#799579')
  txt(stageLine(checkpoint.data,checkpoint.phase),526,208,10)
- tap(470,220,112,checkpoint.rules==='grove203'?'继续游戏  ▶':'继续旧版对局  ▶',continueRun,G)
+ tap(470,220,112,checkpoint.rules==='grove205'?'继续游戏  ▶':'继续旧版对局  ▶',continueRun,G)
 }
 tap(470,305,112,checkpoint?'开始新游戏':'开始守夜  ▶',startChoice,checkpoint?W:G)
 if(group>=0){buttons=[];grove()}}
@@ -17224,6 +17224,38 @@ function carries(b,w){return b.weapons?.includes(w)??(b.w===w)}
 function squadEdge(y){
  return min(636,patrolEdge(y),run.faction===1?emberHost.limit(y):640)
 }
+// The first 96 pixels of an incoming wave are for deployment. This is a
+// target acquisition rule, not a collision wall or damage immunity. If an
+// enemy sets up camp, fires or is carried out there it can still be fought.
+function treeContact(q){
+ if(!eligibleGreen(q)||q.entering)return false
+ if(q.x<=544||q.type===3||q.captive||q.firedOnTrees){
+  q.approachX=null
+  return true
+ }
+ if(q.approachX==null||q.x<q.approachX-5){
+  q.approachX=q.x;q.approachSince=timer
+ }
+ return timer-q.approachSince>=1.35
+}
+// Only a vine's swing owns its target. Spears keep control, not exclusive damage.
+function troopTarget(b,q){
+ if(!eligibleGreen(q)||q.toss||q.dismountUntil>timer||
+    q.captive&&q.grip!==3&&q.captive!==b)return false
+ // A flanking dancer may be behind the trunk. A forced rescue must not
+ // keep assigning it to a fighter who cannot reach it from the walkable area.
+ if(q.type===3||q.x>=102&&q.y>=62&&q.y<=328)return true
+ const giant=b.role===2&&titans.state()
+ const reach=b.role===1?bowReach()*(b.tower?1.65:1):
+  attackReach(b)+(giant?contactRadius(q):0)
+ const dx=max(0,(giant?82:treeBackstop(b,q))-q.x),dy=max(0,62-q.y,q.y-328)
+ return dx*dx+dy*dy<(reach-1)**2||dist(b,q)<reach
+}
+// A melee fighter can turn back to a raider standing in the roots. Dancers
+// behind the trunk are not attacking it and must not drag the squad inside it.
+function treeBackstop(b,q){
+ return q&&q.x<102&&b.role!==1&&!(q.bird>=14&&q.bird<=18)?84:102
+}
 // Only units with ranged basic attacks qualify. A distant boss skill or an
 // area hit from a melee attack must not pull the formation off its posts.
 function rangedRaider(e){
@@ -17240,7 +17272,7 @@ function counterOrder(b,foes,onlyRanged,normal,reach){
  if(!b.shotBy)return normal
  // Keep an attacker's identity through intervening waves and stuns.
  // A nearby enemy always gets the first hit, including on the walk home.
- const available=q=>!(q.toss||q.dismountUntil>timer)&&(!q.captive||q.captive===b)
+ const available=q=>troopTarget(b,q)
  if(!onlyRanged){
   if(!b.sortie)return normal
   return nearest(b,foes,q=>available(q)&&dist(b,q)<=reach)||normal
@@ -17270,10 +17302,11 @@ function holdTarget(b,e){
   b.focusUntil=timer+(b.role===2?.64:.39)
   if(!e)b.waitUntil=timer+(b.role===2?.65:.42)+.032*(b.i%4)
   b.mark=e
+  b.marching=false
  }
 }
 function resetMarch(b){
- b.shotBy=null;b.countering=false
+ b.shotBy=null;b.countering=b.sortie=b.marching=false
  b.mark=null;b.focusUntil=b.waitUntil=b.gait=b.walk=b.walkWeight=b.pursuitSpeed=0
  b.turnAt=0;b.face=1
 }
@@ -17352,7 +17385,7 @@ const branchNav=(()=>{
   return best
  }
  function rows(){
-  if(lastRun!==run){lastRun=run;chosenKey='';group=0;cacheKey=''}
+  if(lastRun!==run){lastRun=run;chosenKey='';group=run.season?.firstWild?2:0;cacheKey=''}
   let key=[atlas.length,run.choiceSerial||0,run.counts.join('-')].join(':')
   if(key===cacheKey)return entries
   cacheKey=key
@@ -17364,7 +17397,7 @@ const branchNav=(()=>{
    return atlas.find(q=>{let a=rank41(q);return a&&a.key===k&&a.n===(n||1)&&!q.wilt})||fallback
   }
   for(let [k,name,base] of [['up','近战树人','army'],['arch','弓箭树人','bow'],['big','巨型树人','giant']]){
-   if(k==='up'&&titans.state())continue
+   if(k==='up'&&titans.state()||k==='big'&&!titans.allowed('giant'))continue
    row(0,k,name,ranked(k,root(base)||army),depth41(k))
   }
   if(titans.state()?.kind){let h=latest(atlas.filter(o=>o.used&&o.titan&&titans.defs[o.id]?.rank));if(h)row(0,'titan',titans.types[titans.state().kind],h,titans.state().rank)}
@@ -17434,7 +17467,7 @@ const branchNav=(()=>{
 
 
 function choose(o,freePick=false){
-if(growing||o.used||(freePick&&titans.gate(o))||(!freePick&&(!visible(o)||points<=0||run.queue.length)))return
+if(growing||o.used||(freePick&&(titans.gate(o)||o.id&&!titans.allowed(o.id)))||(!freePick&&(!visible(o)||points<=0||run.queue.length)))return
 let r=run,t=o.t
 if(o.id){if(book[o.id].apply){RPG.got[o.id]=true;book[o.id].apply()}else activate(o.id)}
 else if(o.verd){
@@ -17544,7 +17577,7 @@ if(z>.54){
 gateMark41(o,u,v,r,z)
 if(o.titan)titans.glowRank(o,u,v,r)
 let label=o.minLv>RPG.up&&!o.used?'近战 '+o.minLv+' 级解锁':title(o),size=min(13,10.5*z,138*z/max(1,label.length))
-txt(label,u,v+r+11*min(z,1.6),size,on?G:o.used?'#c7b092':W)}
+txt(label,u,v+r+11*min(z,1.6),size,on?G:o.used?'#c7b092':o.verd?.startsWith('芽')||sprigs.links.has(o.verd)?k:W)}
 }
 c.restore()}
 function roots(){
@@ -17560,15 +17593,24 @@ let o=tip||selected
 if(o){
 let st=gradeText41(o)
  if(o.minLv>RPG.up&&!o.used){txt('未解锁  ·  近战树人 '+o.minLv+' 级',260,321,11,G);txt('等级达标后，这根分支会自动展开。',260,339,10,W)}else{
-txt(st===title(o)?'主根  ·  '+st:st+'  ·  '+title(o),260,320,min(11,478/(st.length+title(o).length+3)),o.wilt?'#c59686':G)
+txt(st===title(o)?'主根  ·  '+st:st+'  ·  '+title(o),260,320,min(11,478/(st.length+title(o).length+3)),o.wilt?'#c59686':o.verd?.startsWith('芽')||sprigs.links.has(o.verd)?showGate41(o):G)
 let n=o.used?0:levelRecruitCount(o.id),melee=o.id?.startsWith('up')
 let recruits=n?(melee?(has('split')?'幼树人 +'+n*splitCount():'近战树人 +'+n):'树人弓箭手 +'+n)+'  ·  ':''
 let desc=o.gift!=null?'获赠炮台 · '+gunNames[o.gift]:recruits+(o.desc||book[o.id]?.desc||(o.link?mix[o.link]:title(o)))
 desc+=bonusText41(o)
+ if(o.id==='up1'&&!o.used&&!o.wilt)desc+=' · 巨人分支将枯萎'
  if(sprigs.legendHint(o))desc=sprigs.legendHint(o)
 txt(desc,260,339,min(10,485/desc.length),W)}
+}else if(learned('canopy')&&!titans.state()){
+ txt('点击根尖查看技能   ·   武器升至 7 级后开放数值强化',320,320,10,W)
+ for(const [i,label] of [...gradeName41,'额外联动'].entries()){
+  const x=165+i*72,ink=i===4?'#66f2e3':gradeInk41[i]||'#94db80'
+  if(i===4)linkGem(x,340,4,ink)
+  else{oval(x,340,4,4,ink);oval(x,340,2,2,D)}
+  txt(label,x+10+5*label.length,340,10,ink)
+ }
 }else txt(titans.state()?titans.progress():'点击根尖查看技能   ·   分支升至 7 级后开放数值强化',320,330,11,W)
-let recent=atlas.filter(o=>(o.bond||o.rare)&&visible(o))
+let recent=atlas.filter(o=>(o.bond||o.rare&&(!o.verd?.startsWith('芽')||o.grade41===3))&&visible(o))
 let fresh=recent.filter(q=>run.fresh41?.includes(nodeKey(q)))
 if(recent.length){
  tap(11,37,fresh.length?156:100,fresh.length?'有新的特殊根系可解锁':'特殊根系 × '+recent.length,()=>{
@@ -17746,7 +17788,7 @@ if(has('g8')&&buddies.some(v=>v.role===2&&living(v)&&dist(v,b)<90))d*=.7
 let def=(b.role===2&&has('steelPlate')?.1:0)+run.armor+extraStat(b,3)+(b.taunt>0&&has('roarGuard')?.25:0)+(carries(b,2)?.3:b.role===2?.2:0)
 d*=max(.18,1-def)
 if(b.graftUntil>timer){let blocked=min(d,b.graftWard);b.graftWard-=blocked;d-=blocked}
-if(d>0&&e?.hp>0&&rangedRaider(e)&&!b.minion)(b.shotBy??=new WeakSet()).add(e)
+if(d>0&&e?.hp>0&&rangedRaider(e)&&!b.minion){e.firedOnTrees=true;(b.shotBy??=new WeakSet()).add(e)}
 petWound27(b,d)}
 function respawnDelay(b){
  const base=b.small?16:[12,14,30][b.role]
@@ -17909,11 +17951,11 @@ function giantSkill(b,e,d){
 if(b.jump)return
 if(has('g1')&&b.taunt<=-4){b.taunt=2.5+2*has('roarTime');if(has('roarRest'))b.hp=min(b.max,b.hp+.1*b.max);effectAt(b,'#ff9448',145+60*has('roarSize'),'roar',null,.76)}
 if(!run.defendTree&&has('g0')&&(!b.nextLeap||timer>b.nextLeap)){
-let best=e,size=0;for(let q of en.filter(q=>q.hp>0&&q.x<=patrolEdge(q.y)).slice(0,30)){let a=en.filter(v=>dist(v,q)<63).length;if(a>size){size=a;best=q}}
+let best=e,size=0;for(let q of en.filter(q=>treeContact(q)&&q.x<=pursuitLimit(b,q.y)).slice(0,30)){let a=en.filter(v=>dist(v,q)<63).length;if(a>size){size=a;best=q}}
 b.nextLeap=timer+(has('g10')?3:6)+(learned('jumpMortar')?1.5:0);b.jump={x:b.x,y:b.y,u:best.x-7,v:best.y,t:0,d};return}
 if(b.skill>0)return;b.skill=4
 if(has('g2')){battleSound('giant',.88);splash(b,74,d,'#ffbf74',q=>stunEnemy(q,1),'quake')}
-if(has('g3')){let q=en.findLast(q=>q.hp>0&&q.x<patrolEdge(q.y))||e;events.push({x:b.x,y:b.y,u:q.x,v:q.y,type:'rock',ttl:.65,time:.65,d})}
+if(has('g3')){let q=en.findLast(q=>treeContact(q)&&q.x<pursuitLimit(b,q.y))||e;events.push({x:b.x,y:b.y,u:q.x,v:q.y,type:'rock',ttl:.65,time:.65,d})}
 if(!run.defendTree&&has('g6')){battleSound('giant',1.14);b.x=e.x-8;b.y=e.y;splash(b,56,d,'#fcaf4b',q=>pushEnemy(q,20),'quake')}
 if(RPG.form===2||has('nest'))sprout(b,2)
 }
@@ -17942,33 +17984,35 @@ function claimTarget(b,targets,claims,radius,guard){
  let best=null,score=Infinity
  const bow=b.role===1,reach=attackReach(b),line=b.lane??b.y
  for(let q of targets){
-  if(!eligibleGreen(q)||q.captive&&q.captive!==b||(q.toss||q.dismountUntil>timer))continue
+  if(!troopTarget(b,q))continue
   let dx=q.x-b.x,dy=q.y-b.y,d2=dx*dx+dy*dy
   if(d2>radius*radius)continue
-  if(!bow&&q.x>squadEdge(q.y)&&d2>reach*reach)continue
+  if(!bow&&run.faction===1&&q.x>pursuitLimit(b,q.y)+reach&&d2>reach*reach)continue
   let gap=Math.sqrt(d2),load=claims.get(q)||0
+   // Help with a close fight before running across the map to split assignments.
+   if(!bow&&gap<=reach)load=0
   const lock=q===b.mark,urgent=q.x<=137,lanes=abs(q.y-line)
   let cost=gap+(guard?1.3:.26)*(q.x-110)+load*(bow?650:210)+(load>=2?480:0)
   if(bow)cost+=lanes*.16
   if(b.role===0){
    let locked=q.foe&&living(q.foe)&&q.foe!==b&&q.foe.role===0
    let engaged=q.foe===b&&gap<23
-   cost=gap+.58*(q.x-110)+lanes*.72+abs(dy)*.58+(load?155+load*79:0)+(locked?100:0)
-   if(gap<=reach)cost-=115
+   cost=gap+.21*(q.x-110)+lanes*.22+abs(dy)*.16+min(90,load*30)+(locked&&gap>reach?28:0)
+   if(gap<=reach)cost-=165
    if(q.captive===b)cost+=240
    if(urgent)cost-=100
    if(engaged)cost-=365
    if(q.x<155)cost-=b.small&&has('swarm')?310:75
-   if(q.type>=2&&load)cost-=94
+   if(q.type>=2&&load)cost-=min(60,load*24)
   }
-  if(lock)cost-=(bow?38:60)+(timer<b.focusUntil?74:0)
+  if(lock)cost-=(bow?38:18)+(timer<b.focusUntil?(bow?74:32):0)
   if(cost<score){best=q;score=cost}
  }
  if(best)claims.set(best,(claims.get(best)||0)+1)
  return best
 }
-function soldiers(dt,targets){
-let ranged=en.filter(eligibleGreen)
+function soldiers(dt){
+const ranged=en.filter(treeContact),targets=ranged
 const onlyRanged=ranged.length>0&&ranged.every(rangedRaider)
 let claims=new Map(),approach=new Map(),shotRange=bowReach()
 
@@ -17977,7 +18021,6 @@ for(let a of events){a.ttl-=dt;if(a.ttl<=0&&a.type==='echo')splash(a,a.r||44,a.d
 events=events.filter(a=>a.ttl>0)
 buddies=buddies.filter(b=>{if((b.life-=dt)>0)return true;decay41(b);return false})
 lineUp()
-let closeTargets=targets
 for(let b of buddies){
 if(b.structure)continue
 if(b.life<=0)continue;restFeet(b,dt);if(b.dead>0){b.dead-=dt;if(b.dead<=0){b.dead=0;b.reloading=b.rounds=0;if(b.ward41||boon41(['up','arch','big'][b.role]).t2){b.shield+=b.max*.25;b.ward41=false}resetMarch(b);b.hp=b.max;b.x=97;b.y=b.role===2?clamp(61*titans.scale()+36,195,266):b.lane??(120+random()*155);martial.revive(b);treeMortar(b);effectAt(b,'#98fc79',24,'leaf')}continue}
@@ -17999,7 +18042,7 @@ if(b.dashTo){
 if(b.wind>0){b.wind=max(0,b.wind-dt);b.x=100+(b.windX-100)*(b.wind/.63)**2;if(b.role===2&&titans.state())titans.clearBoss(b);continue}
 let {role,w,lv}=b,g=role===2,bow=role===1,gun=bow&&has('factory')
 b.anim=max(0,b.anim-dt);b.taunt-=dt;b.cd-=dt;b.skill-=dt
-if(g&&titans.state()){titans.giantStep(b,dt,onlyRanged);continue}
+if(g&&titans.state()){titans.giantStep(b,dt,onlyRanged,targets);continue}
 if(soldier41(b,dt))continue
 if(b.husk)continue
 b.hp=min(b.max,b.hp+dt*((g&&has('g7')?b.max*.03:0)))
@@ -18013,7 +18056,7 @@ if(g&&RPG.form===3)for(let q of targets)if(dist(q,b)<74)q.poison=2
 if(b.jump){let j=b.jump,f=min(1,(j.t+=dt)/.58);b.x=j.x+(j.u-j.x)*f;b.y=j.y+(j.v-j.y)*f
 if(f===1){giantLanding41(b);leapSalvo(b);battleSound('giant',.82);splash(b,has('leapSize')?91:76,j.d*(has('leapPower')?4:2),'#ffdb80',q=>stunEnemy(q,.45),'quake');if(has('g11'))spike(b.x,b.y);if(learned('steelImpact')&&b.shoulder)b.shoulder.cd=0;b.jump=null}continue}
 shotRange=bowReach()*(b.tower?1.65:1)
-const aim=b.rescueTarget&&eligibleGreen(b.rescueTarget)?b.rescueTarget:claimTarget(b,bow?ranged:role===4?targets:closeTargets,claims,bow?shotRange:Infinity,gun&&has('m4'))
+const aim=b.rescueTarget&&troopTarget(b,b.rescueTarget)?b.rescueTarget:claimTarget(b,targets,claims,bow?shotRange:Infinity,gun&&has('m4'))
 let e=b.tower?aim:counterOrder(b,ranged,onlyRanged,aim,bow?shotRange:attackReach(b))
 if(e!==aim){
  if(aim)claims.set(aim,claims.get(aim)-1)
@@ -18023,7 +18066,7 @@ if(role===0&&carries(b,3)&&!e)e=b.caught?.find(q=>q.captive===b&&q.hp>0)
 holdTarget(b,e)
 let reach=attackReach(b),by=homeLane(b),bx=postX(b,by)
 if(role===0&&martial.approach(b,e,reach,dt))continue
-const edge=b.countering?y=>pursuitLimit(b,y):squadEdge
+const edge=y=>pursuitLimit(b,y)
 if(b.tower){bx=b.x;by=b.y}else if(bow){
  // A shooter takes a post behind the melee line. Once in range it plants
  // its feet, even if the enemy continues to approach.
@@ -18034,15 +18077,19 @@ if(b.tower){bx=b.x;by=b.y}else if(bow){
  }else if(!run.defendTree&&has('rider')&&buddies.some(v=>v.role===2&&living(v))){
   const rider=buddies.find(v=>v.role===2&&living(v))
   bx=rider.x+sin(b.i)*12;by=rider.y-28
- }else if(!run.defendTree&&e&&b.x<=squadEdge(b.y)){
+ }else if(!run.defendTree&&e){
   bx=b.x;by=b.y
  }else if(!run.defendTree&&!e){
   const next=claimTarget(b,targets,approach,Infinity,false)
   if(next){
    const offset=clamp(by-next.y,-shotRange*.35,shotRange*.35)
    by=next.y+offset
-   bx=max(bx,min(squadEdge(by)-18,next.x-shotRange*.78))
-  }else{bx=b.x;by=b.y}
+   bx=max(bx,min(edge(by),next.x-shotRange*.8))
+   if(next.x<bx-shotRange*.8){bx=max(102,next.x+shotRange*.75);by=next.y}
+   b.marching=true
+  }else if(b.marching){
+   b.marching=false;b.waitUntil=timer+.55
+  }
  }
 }else if(e){
  const gap=dist(b,e)
@@ -18055,12 +18102,17 @@ if(b.tower){bx=b.x;by=b.y}else if(bow){
   // Cut across the enemy's path and meet it on our own side of its hitbox.
   const lead=clamp((e.x-b.x-reach)*.32,0,38)
   const offset=clamp(by-e.y,-reach*.54,reach*.54)
-  by=e.y+offset+(194-e.y)*lead/(e.x+65)*.34
+  by=e.x<102?e.y:e.y+offset+(194-e.y)*lead/(e.x+65)*.34
   bx=e.x-Math.sqrt(max(1,(reach*.76)**2-offset**2))-lead
  }
-}else{bx=b.x;by=b.y}
+}
+if(!e&&!b.tower&&!(bow&&b.marching)){
+ // Stay planted between nearby kills. Regroup by walking after a genuine gap.
+ if(!b.waitUntil||timer<b.waitUntil){bx=b.x;by=b.y}
+ else if(hypot(bx-b.x,by-b.y)<5){bx=b.x;by=b.y;b.face=1}
+}
 if(!e&&bx===b.x&&by===b.y){if(bow&&has('f8')&&b.cd<=0){b.stored=min(12,b.stored+1);b.cd=.5}continue}
-by=clamp(by,62,328);bx=clamp(bx,102,edge(by))
+by=clamp(by,62,328);bx=clamp(bx,treeBackstop(b,e),edge(by))
 if(!b.tower)approachPoint(b,bx,by,stride(b),dt,edge,false,e?1:3)
 if(!e&&!b.walk&&timer>=(b.waitUntil||0)&&b.x<=postX(b,by)+4)b.face=1
 if(!e){if(bow&&has('f8')&&b.cd<=0){b.stored=min(12,b.stored+1);b.cd=.5}continue}
@@ -18095,7 +18147,7 @@ if(g){
 if(RPG.form===5)for(let q of targets.slice(0,4))shoot(b.x,b.y-30,q,d,'#9fefff');continue}
 if(bow){
 if(learned('laserArcher')){
- let q=ranged.filter(q=>eligibleGreen(q)&&dist(b,q)<=shotRange).sort((a,v)=>v.hp-a.hp)[0]
+ let q=ranged.filter(q=>troopTarget(b,q)&&dist(b,q)<=shotRange).sort((a,v)=>v.hp-a.hp)[0]
  if(q){
   b.cd=(b.quick?1.8:3.6)/rate;b.quick=false
   const struck=beamHit(b,q,d*54,1,true)
@@ -18111,7 +18163,7 @@ b.cd=(gun?.22:1.68/1.1)/rate/(gun&&has('m2')?1+min(.3,(b.rounds||0)*.025):1)
 if(gun&&(b.rounds=(b.rounds||0)+1)>=12){b.rounds=0;b.reloading=timer+1.25/rate+b.cd;b.hp=max(1,b.hp-.03*b.max);effectAt(b,"#ff905e",7)}
 d*=(gun?5:6.6)*(has('element')?1.07:1)*(has('rider')?1.18:1)*(has('m0')?1.15:1)*(has('m3')?1.12:1)*(has('f7')&&b.swings%4===0?3:1)
 let count=(r.count+2*has('f5')+2*has('m1'))*(has('m5')?2:1)+b.stored;b.stored=0
-let local=ranged.filter(q=>q.hp>0&&dist(b,q)<=shotRange&&q!==e)
+let local=ranged.filter(q=>troopTarget(b,q)&&dist(b,q)<=shotRange&&q!==e)
 local.push(e)
 if(gun&&learned('legion')){
  d*=damage41('gun0')
@@ -19904,7 +19956,7 @@ function syncGrowth(){
  for(let k of greenForks[n.verd]||[])if(!n.kids.some(q=>q.verd===k)&&!nodeFor(k))n.kids.push(greenNode(k))
  }
  if(legacy&&n.used&&['spore','bio'].includes(n.tech)&&!n.kids.length)n.kids=growGreen(n)
- if(!sprigs.treeSkill(n)&&n.verd&&n.used&&!n.kids.length&&greenForks[n.verd]?.length)n.kids=growGreen(n)
+ if(!sprigs.links.has(n.verd)&&!sprigs.treeSkill(n)&&n.verd&&n.used&&!n.kids.length&&greenForks[n.verd]?.length)n.kids=growGreen(n)
  }
  // Older saves can be on the automatic announcement or have a pending free weapon.
  // Only reopen an unclaimed reward. Never take away an equipped weapon.
@@ -19972,7 +20024,7 @@ function scoreLine(o){
 const greenWeapons={wood:'大地树根',leaf:'飞叶快刀',bombard:'爆炸果实',rind:'坚硬树皮',vine:'捕猎藤蔓'}
 function unlockedPrizes(type){
  if(type==='gun')return gunNames.map((_,i)=>i).filter(i=>run.tech.guns.some(g=>g.i===i)&&(i!==0||run.tech.ammo.length<2))
- return Object.keys(greenWeapons).filter(k=>k==='wood'||k==='leaf'?learned('canopy'):learned(k))
+ return Object.keys(greenWeapons).filter(learned)
 }
 
 // Each paid skill has one track. Spending on a rank never buys progress towards the next.
@@ -20056,6 +20108,7 @@ function rated41(q,key){
  return q
 }
 function rankFork41(o,children){
+ if(sprigs.links.has(o.verd))return []
  if(sprigs.treeSkill(o))return sprigs.rankChildren(o)
  if(o.track41==='fort')return children
  if(o.tech&&track41(o).startsWith('gun')&&!['bio','spore','supply'].includes(o.tech))return children
@@ -20130,14 +20183,14 @@ synergy41('seedMat','attr5','arch','寄生树种','由寄生箭矢长出的树�
 synergy41('flameShield','equip2','up','松脂火焰盾','塔盾树人额外减伤 12%，受到近战攻击时反伤并点燃攻击者。',{up:3,equip2:true,resin:2})
 synergy41('rootGiant','g0','big','万木归根','跃击落地时生出一根继承全部树根强化的贯天巨根。',{big:5,wood:5,g0:true,giantRoot:true})
 synergy41('smartMat','rank_fungus3','fungus','科技菌毯','菌毯分散追踪敌群，优先覆盖精英与首领。',{fungus:3,gun:2})
-synergy41('fruitShell','L4:4','gun4','果实装填','迫击炮每轮额外抛出当前形态的果实。',{gun4:4,bombard:2})
+synergy41('fruitShell','rank_bombard2','bombard','果实装填','迫击炮每轮额外抛出当前形态的果实。',{gun4:4,bombard:2})
 synergy41('seedCannon','L4:5','gun4','幼苗空降','分裂幼树人复活时从炮口飞出，落地爆破，独立于普通装填。',{gun4:5,split:true})
 synergy41('jumpMortar','g0','big','跃击引导','跃击落地时引导一轮迫击炮支援，跃击冷却延长1.5秒。',{big:3,gun4:5,g0:true})
 synergy41('laserArcher','arch3','arch','激光树人','弓手换装高能激光炮，继承溢出爆炸，与加特林树人互斥。',{arch:3,gun6:3,laserOver:true})
 synergy41('sapHeal','L7:3','gun7','甘露灌溉','喷射树液为近战树人恢复生命并提高22%攻击速度。',{up:3,gun7:3})
 for(let [id,[a,b,name,desc]] of Object.entries(forgePairs))synergy41('pair'+id,'L0:'+a,'gun0',name,desc+'。一对一自动配对。',{gun0:a,['gun'+id]:b})
 synergy41('leafAmmo','rank_leaf4','leaf','弹药附叶','飞叶继承已装备的弹药效果。',{leaf:4,ammo:true})
-synergy41('drill','rank_wood4','wood','螺旋钻枝','树根化作机械钻头，持续钻击敌人。',{wood:4,gun:1})
+synergy41('drill','rank_wood4','wood','螺旋钻枝','根尖装上钻头，连续钻击。',{wood:4,fort:2})
 
 synergy41('warTree','big4','big','终焉战争巨树','每次跃击在落点召出三根机械巨根，肩炮对周围齐射。',{big:4,gun:4,wood:4,form4:true,g0:true,giantRoot:true},true)
 synergy41('march','smartMat','fungus','行走的菌群','菌毯附着在巨型树人身上，背部蘑菇自动射击，身后留下菌毯。',{smartMat:true,big:3,fungus:4,caps:true},true)
@@ -20672,7 +20725,7 @@ function flyM(p,dt){
 function slashRun(b,e,d){
  let list=[],seen=new Set(),p=b
  for(let i=0;i<6+extra();i++){
-  let v=i?nearest(p,en,v=>eligibleGreen(v)&&!seen.has(v)&&dist(p,v)<94&&(!run.defendTree||v.x<=167)&&v.x<=patrolEdge(v.y)):e
+  let v=i?nearest(p,en,v=>treeContact(v)&&troopTarget(b,v)&&!seen.has(v)&&dist(p,v)<94&&(!run.defendTree||v.x<=167)&&v.x<=pursuitLimit(b,v.y)):e
   if(!v)break
   seen.add(v);list.push(v);p=v
  }
@@ -20687,7 +20740,7 @@ function glide(b,dt){
  if(b.wind>0||!live(b)){endBlink(b);return}
  j.t+=dt
  while(j.t>=0){
-  let v=j.list[j.index],u=v?{x:clamp(v.x-4,102,b.countering&&v===b.mark?pursuitLimit(b,v.y):min(patrolEdge(v.y),run.defendTree?155:636)),y:clamp(v.y,62,328)}:j.home
+  let v=j.list[j.index],u=v?{x:clamp(v.x-4,102,min(pursuitLimit(b,v.y),run.defendTree&&!b.countering?155:636)),y:clamp(v.y,62,328)}:j.home
   let f=min(1,j.t/j.seconds),t=f*f*(3-2*f)
   b.x=j.from.x+(u.x-j.from.x)*t;b.y=j.from.y+(u.y-j.from.y)*t
   b.face=u.x<j.from.x?-1:1;b.walk=b.anim=0
@@ -21010,7 +21063,7 @@ function volley(b,e,base,rate){
   b.cd=.8/(speed*rate);clock.until=timer+b.cd
   b.swings=++clock.n
   let d=base*12*([1.15,1.6,.5,1,0,.67][w]||1)*(b.lv===7?1.15:1)
-  let q=e.hp>0?e:nearest(b,en,v=>eligibleGreen(v)&&dist(v,b)<=attackReach(b)&&(!v.captive||v.captive===b))
+  let q=e.hp>0?e:nearest(b,en,v=>troopTarget(b,v)&&dist(v,b)<=attackReach(b))
   if(!q)q=e
   attack(b,q,d,w,first)
   first=false
@@ -21058,7 +21111,7 @@ function approach(b,e,reach,dt){
   b.riding=!!far&&(!run.defendTree||abs(e.y-b.y)>4||b.x>145)
   if(far){
    b.speedM*=2
-   if(has('skyTrail')&&en.some(v=>eligibleGreen(v)&&dist(v,b)<min(20,reach)&&!v.captive)&&(!b.trailM||dist(b,b.trailM)>27)){
+   if(has('skyTrail')&&en.some(v=>troopTarget(b,v)&&dist(v,b)<min(20,reach))&&(!b.trailM||dist(b,b.trailM)>27)){
     wave(b,b,19*area(),b.swordPower||11,'slash',silver);b.trailM=xy(b)
    }
   }else if(b.justM&&has('skyGuard'))b.parryReady=true
@@ -21067,7 +21120,7 @@ function approach(b,e,reach,dt){
   let jet=has('jetMaul')
   if(!run.defendTree&&runup&&!b.flightM&&ready(b,'jumpM',jet?6:7)){
    let p=step(b,angle(b,e),min(153,dist(b,e)))
-   p.y=clamp(p.y,62,327);p.x=clamp(p.x,102,b.countering?pursuitLimit(b,p.y):patrolEdge(p.y))
+   p.y=clamp(p.y,62,327);p.x=clamp(p.x,102,pursuitLimit(b,p.y))
    b.flightM={from:xy(b),end:p,t:0,jet}
   }
   if(b.flightM){
@@ -21090,7 +21143,7 @@ function approach(b,e,reach,dt){
   let start=b.charging
   if(start){
    b.speedM=3.3
-   let q=nearest(b,en,v=>eligibleGreen(v)&&!v.captive&&!(v.toss||v.dismountUntil>timer)&&dist(v,b)<min(reach,21))
+   let q=nearest(b,en,v=>troopTarget(b,v)&&v.captive!==b&&dist(v,b)<min(reach,21))
    let d=b.spearPower||12*run.pet*(b.small?.60:1)
    if(has('sweepCharge'))for(let v of nearby(b,min(reach*.72,17)))if(!start.seen.has(v)){start.seen.add(v);impact(b,v,d*.6)}
    if(q){
@@ -21363,6 +21416,8 @@ function meets41(k,n){
 }
 function gate41(o){
  if(o.used||o.wilt)return ''
+ const req=sprigs.requirement(o)
+ if(req)return req
  if(o.wallNeed&&!rampart.has(o.wallNeed))return '需要'+(o.wallNeed==='shock'?'电网防御':'超载爆破')
  if(o.verd==='tower20'&&fusion.archers()<4)return '上阵弓箭手 '+fusion.archers()+'/4'
  let tg=titans.gate(o);if(tg)return tg
@@ -21394,7 +21449,11 @@ function linkPass(advance=true){
   p.kids.push(child);all.set(key,child)
  }
  for(let [id,s] of Object.entries(links41)){
- if(['wood','leaf','rind','vine','bombard','resin','fungus','canopy'].some(k=>s.track===k||s.req[k])||['drill','relay','flock','launcher','leafAmmo','fruitShell','smartMat','seedMat','march','spore','bio','plague','warTree','legion','flameShield','bastion'].includes(id))continue
+ if(sprigs.links.has(id)){
+   if(Object.entries(s.req).every(([k,n])=>meets41(k,n)))add(id,s.parent,greenNode(id))
+   continue
+  }
+  if(['wood','leaf','rind','vine','bombard','resin','fungus','canopy'].some(k=>s.track===k||s.req[k])||['drill','relay','flock','launcher','leafAmmo','fruitShell','smartMat','seedMat','march','spore','bio','plague','warTree','legion','flameShield','bastion'].includes(id))continue
  if(!fusion.offer(id,s))continue
  if(!titans.allowed(id))continue
   let offered=run.season.kind===1?run.season.kit:all.get('unlock')?.offered
@@ -21435,6 +21494,8 @@ function linkPass(advance=true){
 }
 function showGate41(o){
  if(o.wilt)return '#6f5146'
+ if(o.bond&&sprigs.links.has(o.verd))return '#66f2e3'
+ if(o.verd?.startsWith('芽')&&o.grade41!=null)return gradeInk41[o.grade41]||'#94db80'
  if(gate41(o))return '#997e72'
  if(o.forgeLv&&o.grade41===3)return G
   if(links41[nodeKey(o)]?.red)return '#ff6268'
@@ -21442,7 +21503,15 @@ function showGate41(o){
  if(o.grade41!=null)return gradeInk41[o.grade41]||ink[o.t]
  return o.gold||book[o.id]?.gold?G:ink[o.t]
 }
+function linkGem(x,y,r,ink){
+ for(let j=-r;j<=r;j++){
+  const w=r-abs(j)
+  box(x-w,y+j,w*2+1,1,ink)
+  if(w>1)box(x-w+2,y+j,w*2-3,1,D)
+ }
+}
 function gateMark41(o,u,v,r,z){
+ if(o.bond&&sprigs.links.has(o.verd)&&z>.54)linkGem(round(u),round(v),max(3,round(r*.82)),showGate41(o))
  if(z<.42||o.used||o.wilt)return
  let v1=rank41(o),pending=gate41(o)
  if(pending){
@@ -21456,6 +21525,12 @@ function gateMark41(o,u,v,r,z){
 }
 function gradeText41(o){
  let g=gate41(o),v=rank41(o)
+ if(o.bond&&sprigs.links.has(o.verd))return o.used?'已生长 · 流派联动':'流派联动'
+ if(o.verd?.startsWith('芽')&&!o.wilt){
+  if(o.bud)return o.used?'已生长 · 满级强化':'满级强化'
+  const grade=gradeName41[o.grade41]
+  return g?grade+' · 需要'+g:o.used?'已生长 · '+grade:grade+' · '+tracks41[o.track41]+' '+o.forgeLv+'级'
+ }
  if(g)return '未解锁 · '+g
  if(o.used){
    if(v?.n===7)return tracks41[v.key]+' · 7 级已满'
@@ -21477,7 +21552,7 @@ function gradeText41(o){
  return o.grade41!=null?gradeName41[o.grade41]:o.rare?'稀有根系':clan[growthOwner(o)]||'基础根系'
 }
 function bonusText41(q){
- if(q.titan||q.forgeLv||q.martial||track41(q)==='up')return ''
+ if(q.titan||q.forgeLv||q.martial||q.bond||track41(q)==='up')return ''
 
  return q.grade41?['',' · 伤害 +3%',' · 攻速 +3%',' · 每六击追射木刺'][q.grade41]:''
 }
@@ -21915,7 +21990,7 @@ function relayStem(s){
  let x=b.x+24,y=b.y
  let e=nearest({x,y},en,q=>eligibleGreen(q)&&q.x>b.x&&q.x-b.x<67&&abs(q.y-b.y)<32)
  if(e){battleSound(handSounds[b.w]||"wood");b.anim=.26;b.face=1;x=e.x;y=e.y}
- if(!run.defendTree&&learned('lunge')&&e){b.dashTo={x:b.x,y:b.y,u:max(b.x,min(x-10,patrolEdge(y))),v:y,t:0};b.cd=0}
+ if(!run.defendTree&&learned('lunge')&&e){b.dashTo={x:b.x,y:b.y,u:max(b.x,min(x-10,pursuitLimit(b,y))),v:y,t:0};b.cd=0}
  greenFx(b.x,b.y,'link',23)
  delayGreen(.09,()=>spike(x,y,1,.94,1.6,learned('lineage')&&s.kind==='main'?'chain':'relay'))
 }
@@ -22254,6 +22329,7 @@ function poolArt(p){
 
 const tints=['#ff623a','#75e6ff','#80ed70','#c583ff','#ffdd44','#f7f8ed','#6c5995']
 function launchFruit(x,y,mount=null,ratio=1,single=false){
+ if(mount&&sprigs.state()&&learned('fruitShell'))return sprigs.shell(x,y,mount)
  ratio*=damage41('bombard')
  if(!mount){leafWake('bombard');battleSound('fruit')}
  let g=run.woodland,n=run.count,cluster=learned('cluster')
@@ -22814,7 +22890,7 @@ const titans=(()=>{
   c.restore()
  }
  function allowed(k){
-  if(retired.has(k))return false
+  if(retired.has(k)||k==='giant'&&!state()&&(has('up1')||RPG?.up>0))return false
   if(!state())return true
   let d=defs[k]
   return !isMelee(k)&&(!d?.school||!state().kind||d.school===state().kind)
@@ -22836,7 +22912,11 @@ const titans=(()=>{
   return kids.map(k=>({...uniqueNode(k),titan:true,track41:'big',grade41:defs[k].grade}))
  }
  function prune(){
-  if(!state())return
+  if(!state()){
+   const q=nodeFor('giant')
+   if(q&&!q.used&&!allowed('giant'))q.wilt=true
+   return
+  }
   for(let q of everyRoot()){
    let k=nodeKey(q)
    if(isMelee(k)||track41(q)==='up'||q.martial||!allowed(k))q.wilt=true
@@ -23267,11 +23347,9 @@ const titans=(()=>{
   }
   if(s.kind===3){b.rooted=timer+5;b.taunt=5;b.guard=0;b.roar=timer+8}
  }
- // Foot position follows the same elliptical limit as manual attacks.
+ // Keep the physical fire line and the boss collision hull.
  const guardHome=156,guardLine=166
- function front(b,y){
-  return min(636,range(y),run.faction===1&&!flame(b)?emberHost.limit(y):640)
- }
+ function front(b,y){return pursuitLimit(b,y)}
  // Match foeArt's ground line and the leading edge of each boss's body.
  function bossSpot(e){
   const driver=run.faction===2&&e.last
@@ -23293,7 +23371,7 @@ const titans=(()=>{
  // The centre of a large enemy is often behind its collision wall.
  // Use the same contact point for choosing, approaching and fighting it.
  function corridor(b,chief,spot,y){
-  let x=b.countering?pursuitLimit(b,y):front(b,y)
+  let x=front(b,y)
   if(spot){
    const aside=max(0,chief.y-y-95,y-spot.y-45*scale())
    x=min(x,spot.x+aside*2)
@@ -23305,12 +23383,12 @@ const titans=(()=>{
   let best=null,score=Infinity
   const rangeExtra=12+max(0,r-37*scale())
   for(const q of foes){
-   if((q.toss||q.dismountUntil>timer)||q.captive)continue
+   if(!troopTarget(b,q))continue
    const boss=q.type===3
    if(boss){
     if(!spot||spot.edge>min(limit,front(b,spot.y))&&!bossTouch(q,b))continue
    }else{
-    if(q.x>limit||q.x>front(b,q.y))continue
+    if(q.x>limit||q.x>=front(b,q.y)+r+contactRadius(q))continue
     if(spot&&q.x>corridor(b,chief,spot,q.y)+r+contactRadius(q))continue
    }
    const p=boss?spot:q,d=dist(b,p),touch=boss?rangeExtra:r+contactRadius(q)
@@ -23339,7 +23417,7 @@ const titans=(()=>{
    x=b.x<e.x?e.x-advance:e.x+advance
    x=clamp(x,min(b.x,e.x),max(b.x,e.x))
    // If a contact is blocked on this lane try the enemy's lane instead.
-   if(hypot(e.x-min(x,corridor(b,chief,spot,y)),e.y-y)>hit)y=clamp(e.y,62,328)
+   if(hypot(e.x-min(max(82,x),corridor(b,chief,spot,y)),e.y-y)>hit-1)y=clamp(e.y,62,328)
   }
   const edge=corridor(b,chief,spot,y)
   x=min(max(82,x),run.defendTree&&!b.countering?min(guardLine,edge):edge)
@@ -23348,7 +23426,7 @@ const titans=(()=>{
  function leap(b,goal){
   let best=goal,n=0
   const chief=run.chief,spot=eligibleGreen(chief)?bossSpot(chief):null
-  const list=en.filter(v=>eligibleGreen(v)&&!(v.toss||v.dismountUntil>timer)&&!v.captive&&v.type!==3&&v.x<=corridor(b,chief,spot,v.y))
+  const list=en.filter(v=>treeContact(v)&&troopTarget(b,v)&&v.type!==3&&v.x<=corridor(b,chief,spot,v.y))
   for(let q of list.slice(0,32)){
    let score=0
    for(let e of list)if(abs(e.x-q.x)<62&&dist(q,e)<62)score++
@@ -23367,7 +23445,7 @@ const titans=(()=>{
   if(a.name==='jump'){
    let k=clamp((t-.2)/.58,0,1),p=b.leapData
    if(p){
-    b.y=p.y+(p.v-p.y)*k;b.x=min(b.countering?pursuitLimit(b,b.y):front(b,b.y),p.x+(p.u-p.x)*k)
+    b.y=p.y+(p.v-p.y)*k;b.x=min(front(b,b.y),p.x+(p.u-p.x)*k)
     clearBoss(b)
     if(k>=1){fx("debris",b,.43,scale());arcHit(b,66*area(),d*1.85,v=>stunEnemy(v,.48));leapSalvo(b);b.leapData=null;b.air=0
      if(got('leapWave')){
@@ -23409,13 +23487,13 @@ const titans=(()=>{
   }
   if(t>=1)b.pose=null
  }
- function giantStep(b,dt,onlyRanged){
+ function giantStep(b,dt,onlyRanged,targets){
   const f=world(),s=state()
   if(b.mark&&!b.sortie)b.x=min(b.x,front(b,b.y))
   clearBoss(b)
   const foes=en.filter(eligibleGreen)
   const chief=run.chief,spot=eligibleGreen(chief)?bossSpot(chief):null
-  const e=b.pose||b.hunger>timer||f.spit.length?b.mark:(b.rescueTarget&&eligibleGreen(b.rescueTarget)?b.rescueTarget:counterOrder(b,foes,onlyRanged,targetFor(b,foes,chief,spot),reach()))
+  const e=b.pose||b.hunger>timer||f.spit.length?b.mark:(b.rescueTarget&&troopTarget(b,b.rescueTarget)?b.rescueTarget:counterOrder(b,targets,onlyRanged,targetFor(b,targets,chief,spot),reach()))
   const atBoss=e?.type===3&&spot&&dist(b,spot)<12+max(0,reach()-37*scale())
   holdTarget(b,e)
   if(!b.hasRisen&&got('sunrise')&&foes.length){b.hasRisen=true;arcHit(b,720,power()*.7,null,'pine')}
@@ -23487,12 +23565,12 @@ const titans=(()=>{
    }
    return
   }
-  if(b.rooted>timer)return
-  if(!e)return
+  if(b.rooted>timer||!e&&(!b.waitUntil||timer<b.waitUntil))return
   const pos=titanPost(b,e,chief,spot)
   if(!e&&hypot(pos.x-b.x,pos.y-b.y)<6){b.face=1;return}
   approachPoint(b,pos.x,pos.y,speed(b),dt,y=>corridor(b,chief,spot,y),true,e?1:4)
   if(e?.type===3)b.face=1
+  if(!e)return
   if(b.walk&&fedBonus()===2&&scale()>=1.45&&(b.trample20=(b.trample20||0)+b.walk)>44){b.trample20=0;arcHit(b,40*area(),b.max*.022,null,'ripple');fx('debris',b,.4,scale())}
   if(b.walk&&got('thump')&&(b.steps+=b.walk)>85){b.steps-=85;arcHit(b,45*area(),power()*.48,null,'ripple')}
  }
@@ -24374,10 +24452,9 @@ if(!finish&&!finale27){
  }
 }
 martial.stepAll(dt);greenStep(dt);railTick(dt)
-let targets=en.filter(e=>e.x<=640&&e.x<=patrolEdge(e.y)+26&&e.hp>0&&!e.flight).sort((a,b)=>a.x-b.x)
 if(r.guns)cannonTick(dt,en.filter(eligibleGreen))
 titans.perFrame(dt)
-soldiers(dt,targets);fireGuard();if(finale27)return
+soldiers(dt);fireGuard();if(finale27)return
 for(let e of en){if(finale27)return;if(e.hp<=0)continue;e.flash-=dt
  if(e.singe>timer)damage(e,dt*3.2*r.gd*e.ember);else e.ember=0
 if(e.cutEnd>timer)damage(e,dt*e.cutPower)
@@ -25445,7 +25522,7 @@ const wallPost=(()=>{
 
 const twenty=(()=>{
  const cards={
-  root:['枝繁叶茂','操控你的树根消灭他们！','开启枝繁叶茂根系。'],
+  root:['枝繁叶茂','选择一件初始武器，','开启枝繁叶茂根系。'],
   forge:['机械巨树','装备一台小型贯穿激光炮由你操作，','开启机械进化根系。'],
   host:['树木子民','召唤一名弓手和近战树人，','开启树木召唤根系。'],
   twin:['双生果实','每天首颗果实额外结算一次'],
@@ -25485,8 +25562,13 @@ const twenty=(()=>{
  cards.fort=['机械城墙','在树前筑墙拦敌。','炮台越多，城墙越坚固。']
  const weapons=['连续射击，越打越快','','沿树前的锁链上下切割','','轰击远方密集的敌群','发射会追踪敌人的导弹','聚能狙击高生命值目标','近距离持续喷洒树液']
  for(let i of gunIDs41)cards['w'+i]=[gunNames[i],weapons[i]]
+ const wildStart=['wood','leaf','bombard','vine']
+ cards.wood=['大地树根','破土突刺，击退敌群']
+ cards.leaf=['飞叶快刀','连射叶刃，贯穿敌人']
+ cards.bombard=['爆炸果实','投出苹果，炸伤敌群']
+ cards.vine=['捕猎藤蔓','自动抽击近敌，抓取甩飞']
  let overlay=null,combat={},kit=[]
- const state=()=>run?.season,has=id=>!!state()?.perks.includes(id),root=()=>!state()?.kind||learned('wood')
+ const state=()=>run?.season,has=id=>!!state()?.perks.includes(id),root=()=>learned('wood')
  function profile(i=0){
   meta.loadouts??=[meta.n,{},{}]
   if(meta.activeClass!=null)meta.loadouts[meta.activeClass]=meta.n
@@ -25494,7 +25576,12 @@ const twenty=(()=>{
  }
  function start(){held=false;dialog='';buttons=[];difficultyOpen=false;overlay={title:'选择起始流派',hint:'',ids:['host','forge','root']}}
  function pickCard(id){
+  if(overlay&&!overlay.ids.includes(id))return
   buttons=[];held=false;beep(840,.2)
+  if(id==='root'){
+   overlay={title:'选择初始武器',hint:'免费获得一件武器   ·   根系另有树皮和两件随机武器',ids:wildStart,plant:true}
+   return
+  }
   if(id==='forge'){
    if(!kit.length)kit=[0,...shuffle([4,5,6,7]).slice(0,2)]
    overlay={title:'选择起始工事',hint:'免费选择一项   ·   其余三条根系将保留',ids:[...kit.map(i=>'w'+i),'fort']}
@@ -25503,9 +25590,10 @@ const twenty=(()=>{
   if(overlay&&!commitStartSlot()){overlay=null;return}
   overlay=null
   if(id==='fort'){const offer=kit;kit=[];newRun(1,{i:-1,offer});return}
+  if(wildStart.includes(id)){kit=[];newRun(0,{firstWild:id});return}
   if(names.includes(id)||/^w\d$/.test(id)){
    const offer=kit;kit=[]
-   newRun(id==='root'?0:id==='host'?2:1,id[0]==='w'?{offer,i:+id[1]}:null)
+   newRun(id==='host'?2:1,id[0]==='w'?{offer,i:+id[1]}:null)
    return
   }
   const s=state()
@@ -25518,7 +25606,13 @@ const twenty=(()=>{
   const r=run
   overlay=null
   r.season={kind,firstGun:choice?.i,perks:[],kit:choice?.offer||[],elites:{5:floor(random()*2),10:2+floor(random()*2),15:4},souls:[],progress:0,extra:0,light:0}
-  if(!kind){points=1;choose(r.nodes[2],true);growing=null;points=0;mapMove=null;layout(null);return}
+  if(!kind){
+   const k=r.season.firstWild=wildStart.includes(choice?.firstWild)?choice.firstWild:'wood'
+   choose(r.nodes[2],true);growing=null
+   choose(nodeFor(k),true);growing=null
+   if(k==='vine')fairy.swing()
+   points=0;mapMove=null;layout(null);return
+  }
   fairy.swing()
   const claim=(o,free)=>{points=1;choose(o,free);growing=null;points=0}
   if(kind===1){
@@ -25612,7 +25706,7 @@ const twenty=(()=>{
   s.souls.push(s.elites[n])
   let list=pools[n===5?0:6]
   if(n===10){
-   let scores=[run.trees?RPG.up+1:0,RPG.giants?RPG.big+3:0,run.bows?RPG.arch+1:0,(run.guns||hasTech('fort1'))?run.counts[1]+1:0,root()?run.counts[3]+1:0]
+   let scores=[run.trees?RPG.up+1:0,RPG.giants?RPG.big+3:0,run.bows?RPG.arch+1:0,(run.guns||hasTech('fort1'))?run.counts[1]+1:0,learned('canopy')?run.counts[3]+1:0]
    let top=scores.indexOf(max(...scores))
    list=fusion.draft(top,pools[top+1].slice())
    if(top===4)list=sprigs.draft()
@@ -25846,14 +25940,15 @@ const twenty=(()=>{
   if(mode==='roots'&&s?.draft&&!travel&&!dialog)return {title:['','生长强化','流派强化','传说强化'][run.night/5],hint:'第 '+run.night+' 夜精英已击败   ·   选择一项，持续至本局结束',ids:s.draft}
  }
  function press(){const b=buttons.find(b=>over(b.x,b.y,b.w,b.h));if(b)b.f()}
+ function back(){if(overlay?.plant)return start();buttons=[];overlay=null}
  function key(e){
   if(e.repeat)return
-  if(e.key==='Escape'&&overlay){overlay=null;buttons=[];return}
+  if(e.key==='Escape'&&overlay){back();return}
   let id=modal()?.ids[Number(e.key)-1];if(id)pickCard(id)
  }
  return {profile,start,init,plan,spawn:spawnGroup,begin,reward,has,root,growth,sun,death,bow,hunt,credit,rescue,echo,drawMini,tick,fx,waveText,rail,aim,tabs,modal,press,key,
  cards,pools,pickCard,guest,volley,copies:()=>combat.copies||[],haste:()=>combat.high>timer?2.2:1,frozen:()=>combat.freeze>timer,
- draw:()=>leaves20.show(modal(),pickCard,()=>{buttons=[];overlay=null}), orchard:()=>leaves20.fruit()}
+ draw:()=>leaves20.show(modal(),pickCard,back), orchard:()=>leaves20.fruit()}
 })()
 function rewardFruit(f,t){return reward(f,t)}
 
@@ -25906,12 +26001,13 @@ const leaves20=(()=>{
  ['#103e46','#156165','#279895','#5ad1b7','#c5f6bf'],
  ['#44302a','#804327','#bd682f','#ecac41','#fff19a']]
  function gem(x,y,id,h,pal){
-  let rows=glyphs[symbols[id]||id].split('/'),v=y-floor(rows.length/2)*2
   for(let [r,k] of [[20,dark],[19,'#9a5f37'],[18,cream],[17,gold],[16,'#663821'],[15,dark],[14,'#113334']])oval(x,y,r,r,k)
   for(let u of [-1,1]){
    for(let i=-3;i<=3;i++)box(x+u*18-3+abs(i),y+i,7-abs(i)*2,1,i<0?cream:gold)
    dot(x+u*18,y,1,'#a26036')
   }
+  if(greenWeapons[id]){greenEmblem(id,x,y);return}
+  let rows=glyphs[symbols[id]||id].split('/'),v=y-floor(rows.length/2)*2
   rows.forEach((s,j)=>[...s].forEach((m,i)=>{if(m==='x')box(x-13+2*i,v+2*j,2,2,j<rows.length*.46?cream:j<rows.length*.8?gold:'#ef8946')}))
  }
  function leaf(x,y,id,h,l){
@@ -25940,7 +26036,7 @@ const leaves20=(()=>{
  function star(x,y,s,k){box(x-s,y,2*s+1,1,k);box(x,y-s,1,2*s+1,k)}
  function show(m,choose,back){
   buttons=[]
-  const start=m.ids.some(i=>['root','forge','host'].includes(i)||i.startsWith('w')&&i.length===2)
+  const start=m.plant||m.ids.some(i=>['root','forge','host'].includes(i)||i.startsWith('w')&&i.length===2)
   const legend=!start&&run.night===15
   woods(true);box(0,0,640,360,'#06101ae3')
   for(let i=0;i<75;i++){
@@ -26075,7 +26171,7 @@ const seven=(()=>{
    const t=rank41(q)
    if(q.used||q.wilt||!t||t.n<2||t.n!==depth41(t.key)+1)continue
    const k=t.key,gap=needSkills41(k,t.n)-remaining41(k)
-   if(gap<=0)continue
+   if(gap<=0||greenWeapons[k])continue
    if(list.some(v=>!v.used&&!v.wilt&&!rank41(v)&&!v.bond&&own(v)===k&&visible(v)))continue
    r.prior41??={};r.prior41[k]=(r.prior41[k]||0)+gap
    r.study41[k]=(r.study41[k]||0)+gap
@@ -27274,7 +27370,7 @@ const fusion=(()=>{
    for(const e of en)if(active(e)&&inLine(e,a,b,6))damage(e,gun(6)?powerOf(gun(6))*.075:10,true)
   }
   for(const e of en)if(active(e)&&e.x<=124){
-   const b=nearest(e,buddies,b=>living(b)&&(b.role===0||b.role===2)&&!b.rescueTarget&&(!active(b.mark)||dist(b.mark,b)>attackReach(b)+10))
+   const b=nearest(e,buddies,b=>living(b)&&(b.role===0||b.role===2)&&!b.rescueTarget&&troopTarget(b,e)&&(!active(b.mark)||dist(b.mark,b)>attackReach(b)+10))
    if(b)b.rescueTarget=e
   }
  }
@@ -27449,7 +27545,7 @@ const forms={
  bombard:[['榴莲','炸开时向四周射出尖刺'],['西瓜','落地后继续弹跳两次'],['椰子','向前滚动，碾压沿途敌人'],['葡萄','在空中裂成六枚小炸弹'],['辣椒','留下持续四秒的火场'],['香蕉','留下三片使敌人滑倒的果皮']]
 }
 const form=k=>run?.forms?.[k]||''
-const start={wood:'突刺击退普通敌人',leaf:'飞叶额外穿透一个敌人',bombard:'每四秒投出爆炸苹果',rind:'巨树获得10%减伤',vine:'在树前布下一根捕猎藤蔓'}
+const start={wood:'突刺击退普通敌人',leaf:'飞叶额外穿透一个敌人',bombard:'每四秒投出爆炸苹果',rind:'巨树获得10%减伤',vine:'自动抽击近敌，抓取并甩飞普通敌人'}
 const rises={wood:'伤害 +6%，攻速 +3%',leaf:'伤害 +5%，攻速 +4%',bombard:'伤害 +7%，攻速 +3%',rind:'最大生命 +6%，反击伤害 +5%',vine:'伤害 +7%，冷却缩短0.2秒'}
 const catalog=[]
 function group(k,rows,shape=''){
@@ -27465,8 +27561,8 @@ function group(k,rows,shape=''){
 group('wood',`
 10 根须分叉 - 主根两侧长出两根25%威力的小根
 10 汲取养分 - 每命中八名敌人回复1点生命
-11 回响突刺 - 25%概率原地追加60%威力的突刺
-21 根尖倒钩 - 树根使敌人流血三秒
+21 回响突刺 - 25%概率原地追加60%威力的突刺
+20 根尖倒钩 - 树根使敌人流血三秒
 21 野生根须 根须分叉 小根有30%概率再分叉一次
 21 树液储备 汲取养分 溢出治疗转护盾，上限为生命的12%
 32 连环回响 回响突刺 回响命中有40%概率再刺一次
@@ -27479,7 +27575,7 @@ group('wood',`
 group('wood',`
 30 高空坠落 - 敌人落地时受到40%伤害
 31 树大根深 - 每击中一名敌人下次增大7%，最多35%
-41 砸个正着 高空坠落 落地造成30%范围伤害
+42 砸个正着 高空坠落 落地造成30%范围伤害
 41 四脚朝天 高空坠落 落地时眩晕0.6秒
 52 一飞冲天 树大根深 最大巨根有12%概率处决普通敌人
 52 失重 四脚朝天 滞空的敌人受到伤害提高25%
@@ -27487,7 +27583,7 @@ group('wood',`
 group('wood',`
 30 寸步难行 - 沿途伤害减速25%，持续1.5秒
 31 破土而出 - 每第三次沿途突刺变为大型根刺
-41 无限延伸 - 根尖击杀后向前延伸，最多三次
+42 无限延伸 - 根尖击杀后向前延伸，最多三次
 41 泥足深陷 寸步难行 连续命中三次定身普通敌人0.8秒
 52 地下暗流 无限延伸 延伸的根尖会寻找附近敌人
 52 根节增生 破土而出 沿途突刺间距缩短25%
@@ -27496,7 +27592,7 @@ group('wood',`
 group('wood',`
 30 越缠越紧 - 绞杀逐次增伤15%，最高60%
 31 血肉养分 - 绞杀时汲取生命
-41 转移寄生 - 目标阵亡后转移到附近敌人
+42 转移寄生 - 目标阵亡后转移到附近敌人
 41 窒息 越缠越紧 目标攻速降低15%
 52 五根分尸 越缠越紧 同一目标最多缠绕五根
 52 深入骨髓 窒息 持续绞杀逐渐破甲，最高15%
@@ -27505,9 +27601,9 @@ group('wood',`
 group('leaf',`
 10 锋利叶缘 - 使敌人流血三秒
 10 叶脉分裂 - 首次命中分裂两片30%威力的小叶
-11 螺旋飞叶 - 叶刃旋转飞行，覆盖更宽
+20 螺旋飞叶 - 叶刃旋转飞行，覆盖更宽
 21 顺风飞行 - 越过目标后加速，额外穿透一次
-21 苦楝叶汁 - 使敌人中毒三秒
+41 苦楝叶汁 - 使敌人中毒三秒
 21 叶尖碎片 锋利叶缘 命中流血敌人时散射碎叶
 31 枯叶蝶 叶脉分裂 小叶追踪附近敌人
 32 叶刃连锁 顺风飞行 每次穿透增伤10%，最多30%
@@ -27520,15 +27616,15 @@ group('leaf',`
 group('leaf',`
 30 回风 - 返程时追踪沿途敌人
 31 双面开刃 - 返程附带流血
-41 兜兜转转 回风 收回时有25%概率再发射一次
-41 归途 - 返程时额外穿透两名敌人
+42 兜兜转转 回风 收回时有25%概率再发射一次
+41 归途 回风 返程时额外穿透两名敌人
 52 刀轮 归途 返回后环绕大树切割一圈
 52 借风而行 兜兜转转 再次发射的叶刃可弹射一次
 62 无尽回旋 刀轮 每八轮进行三次往返，伤害递减`,'回旋叶刃')
 group('leaf',`
 30 一刀两断 - 击杀不消耗穿透次数
 31 月牙残影 - 路径留下20%威力的残影
-41 半月斩 - 每三轮额外发射小月牙
+42 半月斩 - 每三轮额外发射小月牙
 41 越战越勇 一刀两断 每击杀一人体积增大8%，最多40%
 52 十字斩 半月斩 额外月牙交叉飞行
 52 月下追魂 月牙残影 残影消散时沿原路径再斩一次
@@ -27536,18 +27632,18 @@ group('leaf',`
 group('leaf',`
 30 天女散花 - 松针分散攻击附近敌人
 31 刺骨 - 松针有概率留在敌人体内
-41 针刺爆发 刺骨 十根松针引发爆裂
+42 针刺爆发 刺骨 十根松针引发爆裂
 41 密不透风 天女散花 每轮最后一根松针一分为三
 52 蜂窝 针刺爆发 爆裂时向周围散射六根松针
 52 毒针 刺骨 留在体内的松针持续造成伤害
 62 暴雨倾盆 密不透风 每六轮追加松针雨`,'暴雨梨花')
 group('bombard',`
-10 好恶心！ - 落地留下四秒腐烂毒雾
+11 好恶心！ - 落地留下四秒腐烂毒雾
 10 果核爆破 - 爆炸时向周围发射五枚果核
-11 枝头丰收 - 每四轮额外投掷一颗果实
+21 枝头丰收 - 每四轮额外投掷一颗果实
 21 臭气熏天 好恶心！ 毒雾中的敌人减速25%
-21 天然肥料 好恶心！ 腐烂后25%概率获得1养分，每夜最多4
-21 经久不腐 好恶心！ 腐烂时间延长三秒
+31 天然肥料 好恶心！ 腐烂后25%概率获得1养分，每夜最多4
+20 经久不腐 好恶心！ 腐烂时间延长三秒
 31 果核发芽 果核爆破 果核命中长出小根刺
 32 交叉感染 臭气熏天 中毒敌人阵亡时传播毒素
 42 腐败温床 经久不腐 毒雾重叠时毒性增强
@@ -27592,10 +27688,10 @@ group('bombard',`
 52 四仰八叉 连锁摔倒 摔倒期间受到伤害提高30%
 62 香蕉灾难 香蕉批发 每五轮在敌群前方铺满果皮`,'香蕉')
 group('rind',`
-10 粗糙树皮 - 近战攻击者攻速降低15%
+30 粗糙树皮 - 近战攻击者攻速降低15%
 10 木质装甲 - 每次抵消2点伤害，最多抵消一半
-11 树皮再生 - 每秒恢复0.5%最大生命
-21 年轮 - 每经过一天最大生命增加3
+21 树皮再生 - 每秒恢复0.5%最大生命
+31 年轮 - 每经过一天最大生命增加3
 21 弹性树皮 木质装甲 有20%概率弹开敌方射弹
 31 新生树皮 树皮再生 低于40%生命时树皮再生翻倍
 32 生命储备 树皮再生 溢出治疗转护盾，上限为生命的15%
@@ -27605,12 +27701,12 @@ group('rind',`
 52 生机盎然 新生树皮 每回复15%生命清除一次持续负面效果
 62 顽强生命 古木之躯 每夜首次低于20%生命时回复20%
 10 荆棘树皮 - 反弹35%近战伤害
-10 荆棘丛生 - 在树前生长三丛荆棘
+21 荆棘丛生 - 在树前生长三丛荆棘
 21 锋利倒钩 荆棘树皮 反伤使敌人流血
-21 野蛮生长 荆棘丛生 额外生长两丛荆棘
+31 野蛮生长 荆棘丛生 额外生长两丛荆棘
 31 生命尖刺 荆棘树皮 反伤附带最大生命1%的伤害
 31 生生不息 荆棘丛生 被摧毁的荆棘十二秒后重生
-41 荆棘开花 荆棘丛生 每三秒发射尖刺
+41 荆棘开花 野蛮生长 每三秒发射尖刺
 42 枯萎爆发 野蛮生长 荆棘死亡发射十二根尖刺
 42 伤害传递 荆棘树皮 荆棘继承树皮反伤
 52 扎根 生生不息 荆棘重生时纠缠周围敌人
@@ -27619,22 +27715,22 @@ group('rind',`
 73 森罗逆鳞 生命尖刺 蓄满后主动释放反击刺潮
 73 荆棘铁处女 野蛮生长+生生不息 蓄满后在目标处合拢荆棘围墙`)
 group('vine',`
-10 藤蔓增生 - 增加一根独立藤蔓
+11 藤蔓增生 - 增加一根独立藤蔓
 10 用力过猛 - 投掷落地时产生范围冲击
-10 倒刺藤蔓 - 抓取造成流血
+20 倒刺藤蔓 - 抓取造成流血
 21 捕猎本能 - 初次抓取高伤害敌人时额外造成伤害
 21 长臂猿 藤蔓增生 越过前排抓取远程敌人
-21 根须缠绕 - 减速无法抓取的敌人
+31 根须缠绕 - 减速无法抓取的敌人
 31 人肉炮弹 用力过猛 把敌人扔向密集敌群
 32 一箭双雕 藤蔓增生 两根藤蔓可将抓住的敌人撞在一起
 42 左右开弓 用力过猛 投掷前反复砸地两次
 41 血腥捕猎 倒刺藤蔓 抓取流血目标时追加伤害
 52 眼疾手快 捕猎本能 抓取击杀返还一半冷却
 62 连续捕猎 眼疾手快 每三次捕猎立即追加一次
-10 护主 - 优先抓取攻击巨树的敌人
-21 拦截 护主 空闲藤蔓可抽飞普通射弹
-31 反手一巴掌 拦截 拦截后有概率反射给敌人
-31 藤蔓护盾 护主 投掷后为大树提供少量护盾
+30 护主 - 优先抓取攻击巨树的敌人
+41 拦截 护主 空闲藤蔓可抽飞普通射弹
+52 反手一巴掌 拦截 拦截后有概率反射给敌人
+41 藤蔓护盾 护主 投掷后为大树提供少量护盾
 42 绞刑 根须缠绕 持续绞杀精英和首领
 52 集体反击 护主 单次损失8%生命时藤蔓集体反击
 52 自然繁育 藤蔓增生 每三点额外投射物增加一根，最多三根
@@ -27659,40 +27755,94 @@ greenForks.canopy=keys
 Object.assign(greenBook.canopy,{desc:'枝叶每级威力 +5%（上限25级），6级和12级各增加一个投射物。'})
 Object.assign(awakeNames,{wood:'子母连根',leaf:'疾风骤雨',bombard:'幸运黄金果',rind:'坚不可摧',vine:'吊起来！'})
 Object.assign(awakeText,{wood:'追加一轮30%威力的同形树根',leaf:'连续命中加速，落空重置',bombard:'8%黄金果，双倍伤害并产阳光',rind:'巨树和荆棘减伤20%',vine:'抓取有15%概率吊起并处决小怪'})
-function treeSkill(q){return q.verd==='canopy'||skill(q.verd)||keys.includes(rank41(q)?.key)}
+// Main ranks are always centered between two perk tips. Further specializations
+// belong to the perk which introduced them, never to an unrelated higher rank.
+const lanes={
+ wood:'根须分叉 汲取养分 | 回响突刺 根尖倒钩 | 0 1 | 地底伏击 2 | 根须暴走 4 | 生命之根 6',
+ leaf:'锋利叶缘 叶脉分裂 | 螺旋飞叶 顺风飞行 | 0 1 | 苦楝叶汁 2 | 落叶归根 4 | 万叶穿心 6',
+ bombard:'好恶心！ 果核爆破 | 枝头丰收 臭气熏天 | 0 1 | 提前成熟 2 | 爆浆 3 | 连年丰收 4',
+ rind:'木质装甲 荆棘树皮 | 荆棘丛生 树皮再生 | 粗糙树皮 年轮 | 层层树皮 伤害传递 | 古木之躯 吸血荆棘 | 顽强生命 暴怒荆棘',
+ vine:'藤蔓增生 用力过猛 | 倒刺藤蔓 捕猎本能 | 根须缠绕 护主 | 左右开弓 绞刑 | 自然繁育 集体反击 | 连续捕猎 群魔乱舞'
+}
+const byName=new Map(catalog.map(p=>[p.id.slice(1),p]))
+const branches=new Map(), routes={}
+for(const k of keys){
+ const groups=lanes[k].split(' | ').map(row=>row.split(' '))
+ const plans=routes[k]=new Map()
+ for(const shape of ['',...forms[k]?.map(f=>f[0])||[]]){
+  const special=catalog.filter(p=>p.k===k&&p.shape===shape&&shape)
+  const levels=groups.map((row,i)=>row.map(token=>{
+   const p=/^\d$/.test(token)?special[+token]:byName.get(token)
+   if(p){p.spine=true;p.l=i+1}
+   return p
+  }).filter(Boolean))
+  levels.push(catalog.filter(p=>p.k===k&&p.g===3))
+  plans.set(shape,levels)
+ }
+}
+for(const p of catalog){
+ if(p.spine||p.g===3)continue
+ const name=p.pre[0]
+ if(!name)throw Error('未安排的枝叶词条 '+p.id)
+ const from='芽'+name
+ if(!branches.has(from))branches.set(from,[])
+ branches.get(from).push(p)
+}
+const links=new Set(['drill','leafAmmo','fruitShell'])
+function requirement(o){
+ if(!o.verd||!skill(o.verd)||o.bud)return ''
+ const p=byName.get(o.verd.slice(1))
+ if(!p)return ''
+ if(lv(p.k)<p.l)return greenWeapons[p.k]+' '+p.l+'级'
+ return p.pre.filter(k=>!has(k)).join('、')
+}
+function perk(p){
+ return {...greenNode(p.id),track41:p.k,forgeLv:p.l,grade41:p.g,rare:p.g>0,gold:p.g===3}
+}
+function treeSkill(q){return q.verd==='canopy'||skill(q.verd)||keys.includes(rank41(q)?.key)||links.has(q.verd)}
 function rankChildren(o){
- if(o.verd==='canopy')return keys.map(greenNode)
+ if(o.verd==='canopy'){
+  const s=run.season,first=s.firstWild
+  const others=shuffle(keys.filter(k=>k!=='rind'&&k!==first)).slice(0,2)
+  s.wildOffer=shuffle([...others,'rind'])
+  const list=s.wildOffer.slice()
+  if(first)list.splice(1,0,first)
+  return list.map(greenNode)
+ }
+ if(o.bud)return study(track41(o),o.bud+1,3)
  const v=rank41(o)
- if(v&&v.n<7)return [next41(v.key,v.n+1)]
- return []
+ if(!v)return (branches.get(o.verd)||[]).map(perk)
+ const {key:k,n}=v
+ const tips=routes[k].get(form(k))[n-1].map(perk)
+ if(n<7)tips.splice(1,0,next41(k,n+1))
+ else tips.splice(1,0,...study(k,1,3-tips.length))
+ return tips
+}
+function study(k,n,slots){
+ const result=[]
+ for(let j=0;j<3&&result.length<slots;j++){
+  if(j===2&&k==='leaf'&&ms(k,j)>=5)continue
+  const id='芽修'+k+'_'+n+'_'+j,name=master[k][j]
+  greenBook[id]={label:name,desc:'满级强化 · '+name}
+  result.push({...greenNode(id),bud:n,stat:j,track41:k,forgeLv:7,grade41:0})
+ }
+ return result
 }
 function seed(){
  if(!learned('canopy'))return
- const all=new Map(everyRoot().map(o=>[nodeKey(o),o]))
- for(const p of catalog){
-  if(lv(p.k)<p.l||p.shape&&form(p.k)!==p.shape||!p.pre.every(has))continue
-  const node=all.get(p.id)
-  if(node)continue
-  const home=all.get('芽'+p.pre[0])||all.get(p.l===1?p.k:'rank_'+p.k+p.l)
-  if(!home?.used)continue
-  const q={...greenNode(p.id),track41:p.k,forgeLv:p.l,grade41:p.g,rare:p.g>0,gold:p.g===3,parent:home}
-  home.kids.push(q);all.set(p.id,q)
+ // Rank three is resolved after the free form picker, including on a resumed save.
+ for(const k of Object.keys(forms)){
+  if(!form(k))continue
+  const home=nodeFor('rank_'+k+'3')
+  if(!home?.used||home.kids.some(q=>skill(q.verd)))continue
+  const [a,b]=routes[k].get(form(k))[2].map(p=>({...perk(p),parent:home}))
+  home.kids.unshift(a);home.kids.splice(2,0,b)
  }
- for(const k of keys)if(lv(k)===7){
-  const path=all.get('rank_'+k+'7')
-  const last=[...all.values()].findLast(o=>o.track41===k&&o.bud&&o.used)||path
-  if(!last||last.kids.some(o=>o.bud))continue
-  master[k].forEach((name,j)=>{
-   if(j===2&&k==='leaf'&&ms(k,j)>=5)return
-   let id='芽修'+k+'_'+((last.bud||0)+1)+'_'+j
-   greenBook[id]={label:name,desc:'满级强化 · '+name}
-   last.kids.push({...greenNode(id),bud:(last.bud||0)+1,stat:j,track41:k,forgeLv:7,grade41:j===2?1:0,parent:last})
-  })
- }
- if(has('森罗逆鳞')||has('荆棘铁处女'))for(const name of ['森罗逆鳞','荆棘铁处女']){
-  const u=all.get('芽'+name);if(u&&!u.used)u.wilt=true
+ for(const [name,other] of [['森罗逆鳞','荆棘铁处女'],['荆棘铁处女','森罗逆鳞']]){
+  if(has(name)){const q=nodeFor('芽'+other);if(q&&!q.used)q.wilt=true}
  }
 }
+
 function grow(o){
  if(!treeSkill(o))return
  const v=rank41(o),k=track41(o)
@@ -27730,7 +27880,14 @@ function evolutionPanel(b){
  })
 }
 function draft(){
- return ['spirit','repeat','choir',...learned('bombard')?['windfall']:[],...learned('rind')?['backlash']:[],...learned('vine')?['trapper']:[],...lv('leaf')?['breeze']:[]]
+ const pool=[]
+ if(lv('wood')||lv('leaf'))pool.push('spirit')
+ if(lv('wood'))pool.push('repeat')
+ if(lv('wood')&&(lv('leaf')||lv('bombard')))pool.push('choir')
+ for(const [k,b] of Object.entries({bombard:'windfall',rind:'backlash',vine:'trapper',leaf:'breeze'}))if(lv(k))pool.push(b)
+ // A player can reach night ten having spent every point on one weapon.
+ if(pool.length<3)pool.push(...shuffle(twenty.pools[0].filter(k=>!twenty.has(k))).slice(0,3-pool.length))
+ return pool
 }
 function legendHint(o){
  if(!o?.used&&o?.verd==='rank_rind7')return '逆鳞需生命尖刺，铁处女需野蛮生长与生生不息'
@@ -27851,11 +28008,18 @@ function tieTick(t){
  if(has('血肉养分'))heal(.25)
  return t.n<4
 }
+function drillTip(x,y,z,d){
+ if(!learned('drill'))return
+ spike(x,y,1,1,1,'bit')
+ const bit=run.woodland.branches.at(-1)
+ bit.k=z;bit.d=d*.14
+}
 function stab(x,y,z,d,kind='',fn=null){
  const big=kind==='giant',tiny=kind==='twig'
  events('root',x,y,big?.73:tiny?.31:.46,z,{big,tiny})
  delay(big?.135:tiny?.045:.075,()=>{
   let n=0
+  if(!tiny)drillTip(x,y,z,d)
   hitArea(x,y,22*z,0,e=>{
    n++
    rootHit(e,d)
@@ -27905,6 +28069,7 @@ function road(x,y,u,v,z,d,deep=0,dragon=false){
  delay(time,()=>{
   events('root',u,v,.52,z*1.12);events('dust',u,v,.29,17*z)
   let kill=false
+  drillTip(u,v,z,d)
   hitArea(u,v,22*z,0,e=>{damageRoad(e,d);if(e.hp<=0)kill=true})
   if(kill&&deep<3&&has('无限延伸')&&u<620){
    let e=has('地下暗流')&&near(u,y,170,q=>alive(q)&&q.x>u+5)
@@ -27941,7 +28106,7 @@ function cast(x,y,scale=1,extra=false){
  if(surge('wood'))delay(.16,()=>cast(x,y,.75,true))
  if(twenty.has('repeat')&&a.turn%3===0)delay(.4,()=>cast(x,y,1,true))
  if(twenty.has('choir')&&random()<.2){
-  if(lv('bombard')&&random()<.5)fruit(x,y,.7,true);else volley(x,y,.8,true)
+  if(lv('bombard')&&(!lv('leaf')||random()<.5))fruit(x,y,.7,true);else if(lv('leaf'))volley(x,y,.8,true)
  }
 }
 
@@ -27964,6 +28129,7 @@ function eddy(x,y,d,moving=true){
 function volley(x,y,scale=1,extra=false){
  let a=state(),f=form('leaf'),pin=f==='暴雨梨花',big=f==='巨型月牙',n=projectiles()+(surge('leaf')?2:0),m=pin?5+3*(n-1):big?1:n
  const j=extra?a.volley:++a.volley,targets=has('天女散花')?en.filter(q=>alive(q)&&hypot(x-q.x,q.y-y)<120):[]
+ const track=learned('leafAmmo')&&run.tech.ammo.includes(2)&&near(x,y,64)
  const batch={j,hit:0,extra,recall:has('无尽回旋')&&j%8===0?3:1}
  if(!extra){
   leafWake('leaf')
@@ -27979,6 +28145,7 @@ function volley(x,y,scale=1,extra=false){
   let t=angle(hx,hy,x1,y1)+(small?(has('十字斩')?.14:.04):0)
   const fire=()=>{
    const h=has('顺风飞行'),p=shot(hx,hy,t,d*(small?.55:1),{batch,main:true,big,pin,small,kind:big?'moon':pin?'pin':'leaf',s:pin?452:big?290:362,width:(big?(small?10:16+2*n):pin?2:5)*run.area+(has('螺旋飞叶')?3:0),reach:Math.min(760,Math.max(190,hypot(x1-hx,y1-hy)+100)),target:hypot(x1-hx,y1-hy),pierce:1+Number(lv('leaf')>0)+Number(h)+ms('leaf',2),back:f==='回旋叶刃',ring:has('叶海')&&j%4===0,orig:t,cycle:0})
+   if(track)p.follow=targets.length?q:track
    a.recoil[idx]=timer;const g=run.woodland.sapFx;if(g){g.emitX=hx;g.emitY=hy}
    if(!extra&&has('秋风扫落叶')&&++a.issued%40===0)eddy(x,y,leafPower())
    if(pin&&i===m-1&&has('密不透风'))for(let side of [-1,1])shot(hx,hy,t+.085*side,d,{kind:'pin',s:p.s})
@@ -28050,6 +28217,10 @@ function stepShot(p,dt){
     p.theta=q?angle(x,y,q.x,q.y-4):angle(x,y,p.hx,p.hy)
    }
   }
+  if(p.follow&&!p.returning){
+   if(p.tagged||!alive(p.follow))p.follow=null
+   else p.theta=angle(x,y,p.follow.x,p.follow.y-5)
+  }
   if(p.home){let q=near(x,y,110,e=>alive(e)&&e!==p.avoid);if(q)p.theta=angle(x,y,q.x,q.y-5)}
   const ds=p.s*dt*(p.main&&has('顺风飞行')&&p.advance>p.target?1.24:1)
   p.advance=(p.advance||0)+ds
@@ -28060,7 +28231,9 @@ function stepShot(p,dt){
  for(let e of en){
   if(!alive(e)||e===p.avoid||p.hits.has(e)||!withinStroke(e.x,e.y-5,x,y,p.width,p.x,p.y,p.width,contactRadius(e)))continue
   p.hits.add(e)
-  damage(e,p.d*(1+(p.stack||0))*(p.returning?.6:1),true)
+  const hit=p.d*(1+(p.stack||0))*(p.returning?.6:1)
+  if(p.main&&learned('leafAmmo'))techImpact({e,d:hit,ox:x,oy:y})
+  else damage(e,hit,true)
   if(p.main)leafImpact(p,e)
   if(p.then)p.then(e)
   if(!p.orbit&&!(p.big&&has('一刀两断')&&e.hp<=0)){
@@ -28127,6 +28300,11 @@ function patchTick(p){
 }
 function pod(x,y,d,k,j=0,gold=false,ox=57,oy=56,t=.7,step=0){
  state().pods.push({x:ox,y:oy,ox,oy,u:clamp(x,65,638),v:clamp(y,42,338),t,age:0,d,k,j,gold,step})
+}
+function shell(x,y,g){
+ const a=state()
+ a.shellNo=(a.shellNo||0)+1
+ pod(x,y,fruitPower(),form('bombard')||'苹果',a.shellNo,false,g.x,g.y)
 }
 function fruit(x,y,m=1,extra=false){
  let a=state(),k=form('bombard')||'苹果',j=extra?0:++a.fruit
@@ -28369,10 +28547,11 @@ function trapTick(a){
  const n=1+Number(has('藤蔓增生'))+(has('自然繁育')?min(3,floor((projectiles()-1)/3)):0)
  while(a.vines.length<n)a.vines.push(newTrap(a.vines.length))
  let reach=125*area('vine')*(surge('vine')?2:1)
+ const inReach=e=>alive(e)&&!e.heldWild&&!e.vineBody&&!e.flag&&!e.captive&&e.x<90+reach+contactRadius(e)+(has('长臂猿')&&e.x>190?79:0)
  let first=null
  for(const v of a.vines){
   if(v.holding||timer<v.ready)continue
-  const targets=en.filter(e=>alive(e)&&!e.heldWild&&!e.vineBody&&!e.flag&&!e.captive&&!(e.safeGrab>timer)&&e.x<90+reach+contactRadius(e)+(has('长臂猿')&&e.x>190?79:0))
+  const targets=en.filter(e=>inReach(e)&&!(e.safeGrab>timer))
   const score=e=>(has('护主')&&e===a.offender?10000:0)+(legal(e)?5000:0)+(e.hit||1)
   targets.sort((a,b)=>score(b)-score(a))
   if(!targets.length)continue
@@ -28380,13 +28559,22 @@ function trapTick(a){
   v.cool=max(2.5,(6-.2*(lv('vine')-1))/(1+.45*(speedOf('vine')-1)+.55*ms('vine',1)*.05))
   v.ready=timer+v.cool*(surge('vine')?.5:1)
   grab(v,e)
-  if(!legal(e)){e.safeGrab=timer+.15;continue}
+  if(!legal(e)){e.safeGrab=timer+.15;v.lashing=timer+.52;continue}
   let t=a.holds.at(-1)
   if(first&&has('一箭双雕')){
    t.pair=first;first.pair=t;t.cy=first.cy=(t.y+first.y)/2;first=null
   }else first=t
   if(targets.length>1&&has('群魔乱舞')&&random()<.2)grab(newTrap(2),targets[1],false,true)
  }
+ // One shared basic lash. Grabs still have individual cooldowns and take priority.
+ if(a.lashAt>timer)return
+ const v=a.vines.find(v=>!v.holding&&!(v.lashing>timer))
+ const e=v&&nearest(v,en,inReach)
+ if(!e)return
+ a.lashAt=timer+.74/speedOf('vine')
+ v.lashing=timer+.42
+ events('lash',v.x,v.y,.42,16,{u:e.x,v:e.y})
+ delay(.21,()=>{if(alive(e))damage(e,14*power('vine'))})
 }
 function holdStep(t,dt){
  let {v,e,special}=t
@@ -28454,8 +28642,8 @@ function attackWild(x,y){
  const a=state()
  if(!a)return
  if(cd<=0&&twenty.root()){cd=.66/(speedOf('wood')*run.rs);cast(x,y);fairy.swing()}
- if(timer>=a.nextLeaf){a.nextLeaf=timer+.66/leafRate();volley(x,y)}
- if(lv('bombard')&&timer>=a.nextFruit){a.nextFruit=timer+4/speedOf('bombard')*(surge('bombard')?.45:1);fruit(x,y)}
+ if(lv('leaf')&&timer>=a.nextLeaf){fairy.swing();a.nextLeaf=timer+.66/leafRate();volley(x,y)}
+ if(lv('bombard')&&timer>=a.nextFruit){fairy.swing();a.nextFruit=timer+4/speedOf('bombard')*(surge('bombard')?.45:1);fruit(x,y)}
 }
 function aimPoint(){
  const g=run.woodland,t=autoAttack&&!held&&twenty.aim()
@@ -28465,8 +28653,8 @@ function tickWild(dt){
  const a=state()
  if(!a||finish)return
  if(full()&&timer>=a.nextBless){
-  let pool=keys.filter(k=>(lv(k)>0||k==='wood'||k==='leaf'))
-  a.surge=pick(pool.filter(k=>k!==a.surge));a.nextBless=timer+10;a.until=timer+6
+  let pool=keys.filter(learned)
+  a.surge=pick(pool.length>1?pool.filter(k=>k!==a.surge):pool);a.nextBless=timer+10;a.until=timer+6
   if(surge('vine'))for(const v of a.vines)v.ready=timer
   if(surge('rind')){shield(run.max*.24,.25);for(let b of a.thorns)b.hp=b.max}
   if(surge('bombard'))a.nextFruit=timer
@@ -28883,7 +29071,7 @@ function organs(a){
  for(let i=0;i<5;i++){
   let p=timer-(a.recoil[i]??-1),x=30+i*17,y=53+sin(i)*9,r=p<.32?5*sin(p*24)*(1-p/.32):0
   pen([x-10,y-12,x-6,y-4,x+r,y+1],'#392436',3)
-  blade(x+r,y,15+r,-.2+sin(timer*2+i)*.12,!!a.surge)
+  if(lv('leaf'))blade(x+r,y,15+r,-.2+sin(timer*2+i)*.12,!!a.surge)
   if(i<4&&lv('bombard'))fruitIcon(form('bombard')||'苹果',x+1,y+11,6*cl((timer-(a.drop??-1))*1.7),.1*sin(timer*3+i))
  }
  for(const v of a.vines)if(!v.holding){
@@ -29139,7 +29327,7 @@ function cometArt(q){
  c.restore()
 }
 
-return {legendHint,treeSkill,rankChildren,seed,grow,forms,evolutionPanel,evolve,form,icon,newDay,draft,spirit,state,begin,attackWild,tickWild,collapse,blocked,cover,protect,charge,lift,ground,paint,hud,active,fire,shake}
+return {shell,legendHint,treeSkill,requirement,links,rankChildren,seed,grow,forms,evolutionPanel,evolve,form,icon,newDay,draft,spirit,state,begin,attackWild,tickWild,collapse,blocked,cover,protect,charge,lift,ground,paint,hud,active,fire,shake}
 })()
 
 const backgroundPlay=(()=>{
