@@ -2999,7 +2999,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.5'
+const gameVersion='20.6'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3231,7 +3231,7 @@ w51 1 智能制导 导弹飞行速度提高。
 missileChase 3 追猎标记 重新锁定时优先攻击残血敌人。
 rocketStar 9 饱和式导弹锁定轰击 每20秒全场锁定，每个敌人承受4波导弹，间隔0.1秒。目标阵亡后轰击死亡点。`)
 forgeGroup(5,'w50','w500 2 微型弹仓 每轮额外一枚导弹。\nw501 3 快速装填 装填时间缩短12%。\nw502 5 蜂群齐射 每四轮额外发射三枚导弹。')
-forgeGroup(5,'w51','w510 2 末段加速 接近目标时飞行速度翻倍。\nw511 3 猎杀精英 在途导弹丢失目标时优先追击精英与首领。\nw512 4 追击增伤 重新锁定后伤害增加25%。')
+forgeGroup(5,'w51','w510 2 末段加速 接近目标时飞行速度翻倍。\nw511 3 猎杀精英 在途导弹丢失目标时优先追击精英与首领。\nw512 4 追击增伤 换目标后伤害提高25%，分裂继承，不重复叠加。')
 forgeGroup(4,'gun4',`
 mBounce 1 跳弹轰击 炮弹向前弹跳一次，伤害减半，半径保留70%。
 mMud 1 树液弹坑 落点留下减速普通敌人的液洼。
@@ -3924,7 +3924,7 @@ function fireGatling(g,e,list,d,count,part){
  if(!fusion.splitGun(g,e,list,count,emit,spacing))for(let j=0;j<count;j++)emit(g.angle,(j%2?1:-1)*Math.ceil(j/2)*spacing,home&&j&&h('greenFan')?list[j%list.length]:e,1)
  if(part?.i===2&&h('sawShots')&&g.salvo%6===0)for(let j=0;j<6;j++)emit(j*pi/3,0,e,.5)
  if(part?.i===5){
-  if(h('rocketMini')&&g.salvo%12===0)for(let j of [-1,1])launch({...part,y:part.y+j*5},e,powerOf(part)*.3,0,hot)
+  if(h('rocketMini')&&g.salvo%12===0)for(let j of [-1,1])launch({...part,y:part.y+j*5,lockSource:rocketSource(part)},e,powerOf(part)*.3,0,hot)
   if(storm)launch(part,list[g.salvo%list.length],powerOf(part)*.3)
  }
  fusion.support(g,e,full,final)
@@ -4520,7 +4520,7 @@ function cannonTick(dt,targets){
  for(let g of guns){
   let i=g.i,master=run.awards.gun===i,part=F.pairs.get(g)
   if(i===2||g.cd>0||!i&&g.cool&&!twenty.has('hotAmmo'))continue
-  let reach=turretRange(i),list=g.main20?fusion.list(g,targets):targets.filter(q=>turretCanLock(g,q,reach)),d=powerOf(g)
+  let reach=turretRange(i),list=turretTargets(g,targets,reach),d=powerOf(g)
   if(!list.length&&rampart.live()&&g.slide&&targets.length){
     // A solitary turret pans its defensive arc only when an assailant at the wall would be in its blind spot.
     const q=nearest(g,targets,v=>eligibleGreen(v)&&v.x<=rampart.X+50&&v.x>=rampart.X-3)
@@ -4584,7 +4584,7 @@ function cannonTick(dt,targets){
    count+=Number(h('w50'))+Number(h('w500'))+(h('w502')&&g.salvo%4===0?3:0)
    if(g.main20)count*=3
    fusion.heavy(g,e,d)
-   if(master&&g.salvo%2===0)for(let side of [-1,1])launch({...g,y:g.y+side*10},e,d,0,part?.cool>0)
+   if(master&&g.salvo%2===0)for(let side of [-1,1])launch({...g,y:g.y+side*10,lockSource:rocketSource(g)},e,d,0,part?.cool>0)
    for(let j=0;j<count;j++){
     let offset=(j-(count-1)/2)*min(4,36/count)
     const shot=launch(g,e,d,offset,part?.cool>0)
@@ -4639,7 +4639,7 @@ function leapSalvo(b){
 
 
 function advanceShells(dt){
- let m=run.tech,old=m.shells,retarget;m.shells=[]
+ let m=run.tech,old=m.shells,retarget,targets;m.shells=[]
  for(let p of old){
  let missile=p.i===5
  if(missile){
@@ -4648,7 +4648,18 @@ function advanceShells(dt){
   if(!a.length||hypot(a.at(-1).x-p.x,a.at(-1).y-p.oldV)>3){
    a.push({x:p.x,y:p.oldV});if(a.length>6)a.shift()
   }
- if(p.e.hp<=0&&!p.fixed20){retarget??=firePlan([]);let r=turretRange(5),source={x:p.ox,y:p.oy};let q=retarget(en.filter(v=>turretCanLock(source,v,r)),q=>(m.got.has('w511')&&q.type>=2?-1e9:0)+(m.got.has('missileChase')?q.hp:dist(q,p)));if(q){p.e=q;if(!p.relock&&m.got.has('w512'))p.d*=1.25;p.relock=true}}
+ if(p.e.hp<=0&&!p.fixed20){
+  retarget??=firePlan([])
+  targets??=en.filter(eligibleGreen)
+  const list=turretTargets(p.lockSource,targets,turretRange(5))
+  const q=retarget(list,q=>(m.got.has('w511')&&q.type>=2?-1e9:0)+(m.got.has('missileChase')?q.hp:dist(q,p)))
+  if(q){
+   p.e=q
+   // Split descendants inherit damage, but only a real retarget triggers shrapnel.
+   if(!p.chaseBoosted&&m.got.has('w512')){p.d*=1.25;p.chaseBoosted=true}
+   p.relock=true
+  }
+ }
  p.tx=p.e.x;p.ty=p.e.y
  let gap=hypot(p.tx-p.x,p.ty-p.y);if(fusion.divide(p,gap))continue
  let f=min(1,dt*(p.heavy20?(gap<100&&learned('boost20')?2.5:.6):p.guide20&&learned('precise20')?2:1)*(1+val('导速')/100)*(m.got.has('w51')?380:280)*(gap<90&&m.got.has('w510')?2:1)/max(1,gap))
@@ -4786,6 +4797,14 @@ function turretEdge(y,radius){return fieldArc(y,radius)}
 function lockOrigin(g){
  const p=trunkMounts.post(g)
  return g.i===4&&!g.carried?max(95,p.x):p.x
+}
+function turretTargets(g,targets,reach){
+ return g.main20?fusion.list(g,targets):targets.filter(q=>turretCanLock(g,q,reach))
+}
+// Save the firing bearing before visual muzzle offsets, not a moving reference to a gun.
+function rocketSource(g){
+ const {x,y}=trunkMounts.post(g)
+ return {i:5,x,y,main20:g.main20}
 }
 function turretCanLock(g,q,r){
  const body=rampart.live()&&q.type===3&&q.x<=rampart.X+94?contactRadius(q):0
@@ -19932,7 +19951,7 @@ function syncGrowth(){
  if(n.tech==='mSuper'){n.label=forgeDefs.mSuper.label;n.desc=forgeDefs.mSuper.desc;n.forgeLv=6}
  if(n.tech==='rocketStar'){n.label=forgeDefs.rocketStar.label;n.desc=forgeDefs.rocketStar.desc}
  if(['W6','W5','W4','W2'].includes(n.tech))n.desc=weaponPick(+n.tech[1]).desc
- if(['sawReturn','sawCross','w511','laserSnap','laserFan','laserFlash','laserSpare','laserGate'].includes(n.tech))n.desc=forgeDefs[n.tech].desc
+ if(['sawReturn','sawCross','w511','w512','laserSnap','laserFan','laserFlash','laserSpare','laserGate'].includes(n.tech))n.desc=forgeDefs[n.tech].desc
  if(n.tech?.startsWith('b6火力')){n.label='高能激光炮 · 伤害 +6%';n.desc=gunNames[6]+'伤害 +6%'}
  if(n.tech?.startsWith('b2增幅')){n.label='电锯 · 锯盘半径 +4%';n.desc=gunNames[2]+'锯盘半径 +4%'}
  if(/^pair[246]$/.test(n.verd))n.desc=greenBook[n.verd].desc
@@ -27049,7 +27068,7 @@ const fusion=(()=>{
  function rocket(g,e,d,offset=0,hot=false,opts={}){
   if(!e)return
   const over=!opts.child20&&!opts.case20&&buff('overRocket')&&random()<.3
-  const p={i:5,x:g.x,y:g.y+offset,ox:g.x,oy:g.y,tx:e.x,ty:e.y,e,d:over?2*d:d,hot,t:.74,left:.74,arc:0,giant20:g.main20,...opts}
+  const p={i:5,x:g.x,y:g.y+offset,ox:g.x,oy:g.y,tx:e.x,ty:e.y,e,d:over?2*d:d,hot,t:.74,left:.74,arc:0,giant20:g.main20,lockSource:g.lockSource??rocketSource(g),...opts}
   if(g.main20&&g.i===5&&dist(g,e)>95){
    const o=muzzle(g,opts.heavy20?-31:offset)
    p.x=p.ox=o.x;p.y=p.oy=o.y
@@ -27069,7 +27088,7 @@ const fusion=(()=>{
   for(let j=0;j<n;j++){
    const q=foes[j%foes.length]
    rocket(p,q,p.d*.6,(j-(n-1)/2)*7,p.hot,{child20:(p.child20||0)+1,size20:(p.size20||1)*.6,giant20:p.giant20,
-    nest20:!p.child20&&$('nested20')&&random()<.3,fixed20:p.fixed20,zombie20:p.zombie20,guide20:p.guide20,group})
+    chaseBoosted:p.chaseBoosted,nest20:!p.child20&&$('nested20')&&random()<.3,fixed20:p.fixed20,zombie20:p.zombie20,guide20:p.guide20,group})
   }
   if($('case20')&&!p.child20)rocket(p,p.e,p.d*.28,0,false,{case20:true,size20:.45,fixed20:true})
   return true
@@ -27109,7 +27128,7 @@ const fusion=(()=>{
    if(p.zombie20)corpse(p,p.child20?.5:1,true)
    if(p.heavy20){
     if(p.giant20)forgeFX(p,p,G,48,.83,'mushroom')
-    if($('safe20')&&gun(5))for(let j=0;j<run.count;j++)rocket({x:p.ox,y:p.oy},near[j%near.length]||p.e,powerOf(gun(5)),j*4)
+    if($('safe20')&&gun(5))for(let j=0;j<run.count;j++)rocket({x:p.ox,y:p.oy,lockSource:p.lockSource},near[j%near.length]||p.e,powerOf(gun(5)),j*4)
    }
    if(p.guide20&&$('energy20'))for(const e of near.slice(0,3)){forgeFX(p,e,'#83eeff',2,.15);damage(e,d*.55,true)}
    for(const e of near){
