@@ -796,7 +796,7 @@ const fairy=(()=>{
    ['守夜战斗','自瞄开启时，按住战场手动瞄准，松开恢复。','自动瞄准控制普攻和激光主炮，树人独立索敌。','破空果可延长虚线内的射程。','第 5、10、15 夜胜利后选择强化，第 20 夜决战。'],
    ['根系生长','点根尖查看效果，再点「延伸根系」。','拖动地图，滚轮缩放。','武器与兵种最高 7 级，满级后可选数值强化。','同流派累计投入 10、18、25 点时觉醒。'],
    ['果实培育','悬停看属性，长按左键灌注。','阳光催熟，养分提升品质。','右键放下工具，左键采摘带勾的果实。','剪掉果实，次日会长出其他品种。'],
-   ['森林成长','结算获得种子，回到森林永久强化。','花丛提升基础属性，小动物帮助育果。','蘑菇群强化生存，小树林强化流派。','在成长页顶部切换流派，加点分别保存。']
+   ['森林成长','结算获得种子，回到森林永久强化。','花丛提升基础属性，小动物帮助育果。','每留10点养分，次日获1点利息，最多2点。','在成长页顶部切换流派，加点分别保存。']
   ]
   tile(95,49,450,262,'#10292efd','#93b78b')
   txt('操作指南',320,75,15,gold)
@@ -1111,6 +1111,10 @@ function continueRun(){
  for(let f of r.orchard||[])if(f){checkGrade(f,r);f.flash=-1}
  r.mist=[];r.weather=[];r.eggs=[];r.fires=[];r.chief=r.elite=null;r.plan=planNight(r.night,r.difficulty)
  run=r;twenty.profile(r.season.kind);runSkills=s.skills||{};memo={};RPG=s.army;points=s.points;chosen=s.chosen;speed=s.speed
+ // A 20.3 windfall could serialize the attack rate as null. Recover earned fruit bonuses once.
+ if(!Number.isFinite(r.rate)&&r.season.perks?.includes('windfall')){
+  r.baseRate=r.rate=1+(val('攻速')+(r.invest?.[1]||0))/100
+ }
  paused=held=false;travel=growing=null;fx=[];events=[];en=[];buddies=[];shots=[];flying=[];puffs=[]
  timer=spawn=cd=gunCD=finish=hitTime=0;total=r.plan.count
  emberHost.reset();shoal.reset();colony.reset();mill.reset();flock.reset()
@@ -1154,8 +1158,7 @@ const skills=['树人攻速+4 树人生命+6 树人攻速+6 树人伤害+10 初�
 '根伤+5 根速+5 根伤+7 根速+7',
 '机伤+5 机速+5 机伤+7 机速+7',
 '菌伤+5 菌域+5 菌伤+7 菌域+7'].map(s=>s.split(' '))
-const labels=[[["树人攻击速度", "+4%"], ["树人生命上限", "+6"], ["树人攻击速度", "+6%"], ["树人攻击伤害", "+10%"], ["初始树人数量", "+1"]], [["全局攻击伤害", "+4%"], ["全局攻击速度", "+5%"], ["全局攻击伤害", "+6%"], ["全局作用半径", "+6%"], ["投射物数量", "+1"]], [["巨树生命上限", "+15"], ["巨树伤害减免", "+5%"], ["巨树晨间回血量", "+6"], ["巨树生命上限", "+30"], ["巨树免死次数", "+1"]], [["初始阳光", "+1"], ["每日额外阳光", "+1"], ["初始阳光", "+2"], ["每日额外阳光", "+1"], ["每日额外阳光", "+2"]], [["初始养分", "+2"], ["击杀养分收益", "+10%"], ["初始养分", "+4"], ["击杀养分收益", "+15%"], ["击杀养分收益", "+25%"]], [["果实重抽次数", "+1"], ["全局攻击伤害", "+2%"], ["全局作用半径", "+2%"], ["果实重抽次数", "+1"], ["果实成熟消耗", "-1"]], [["树人巡防半径", "+6"], ["巨树生命上限", "+15"], ["巨树晨间回血量", "+5"], ["树人巡防半径", "+9"], ["巨树升级回血量", "+6"]], [["流派联动概率", "+5%"], ["全局攻击速度", "+2%"], ["流派联动概率", "+10%"], ["全局作用半径", "+4%"], ["流派联动概率", "+15%"]], [["每夜初始护盾", "+5"], ["树人复活时间", "-1 秒"], ["每夜初始护盾", "+8"], ["树人伤害减免", "+10%"], ["树人复活时间", "-1 秒"]], [["树根突刺伤害", "+5%"], ["树根突刺频率", "+5%"], ["树根突刺伤害", "+7%"], ["树根突刺频率", "+7%"]], [["加特林机枪伤害", "+5%"], ["加特林机枪射速", "+5%"], ["加特林机枪伤害", "+7%"], ["加特林机枪射速", "+7%"]], [["菌丝群落伤害", "+5%"], ["菌丝群落半径", "+5%"], ["菌丝群落伤害", "+7%"], ["菌丝群落半径", "+7%"]]]
-const lanes=["树人召唤", "攻击与投射物", "巨树生存", "阳光采集", "养分积累", "果实培育", "巨树成长", "流派共生", "森林庇护", "枝繁叶茂", "机械武器", "菌毯培育"],cost=[1,2,2,3,6],req=[[],[0],[0],[1,2],[3]]
+const cost=[1,2,2,3,6]
 let memo={}
 function val(key){if(key in memo)return memo[key];let v=0;skills.forEach((row,i)=>row.forEach((s,j)=>{if((runSkills??meta.n)[i*5+j]&&s.split(/[+-]/)[0]===key)v+=Number(s.split(/[+-]/)[1]||1)}));v+=pathSkill(key)
  const caps={'生命':56,'攻速':20,'伤害':25,'减伤':12,'范围':15,'暴击':15,'吸收':25,'晨光':2,'投射物':1}
@@ -1164,11 +1167,11 @@ function tile(x,y,w,h,k='#1b3035ed',e='#869979'){box(x+2,y,w-4,h,e);box(x,y+2,w,
 function tap(x,y,w,s,f,k=W){let a=hit(x,y,w,21,f);tile(x,y,w,21,a?'#426652':'#193134ec',a?G:'#97b292');txt(s,x+w/2,y+11,10,a?G:k)}
 // Milestone nodes have permanent keys, independent of translated labels.
 let page21=0,pin21=-1,asking21=false
-const beds=[],bedKeys={},bedNodes=[]
+const beds=[],bedKeys={},bedNodes=[],bedFees=[3,5,5,8,10,8,14,14,20,24,32,42]
 function bed(group,name,spec){
  let list=spec.split(' ').map((w,j)=>{
- let [key,label,num='1',effect]=w.split('/'),value=+num,id='p'+beds.length+'_'+j
- let item={id,j,key,label,value,effect:effect||label+' +'+num+(/^(生命|晨愈|护盾|种苗|初始树人|树人生命|养分|阳光|晨光|投射物|换果|复活|免死|果耗|升级回血|年轮|树荫|孢时|晨养|升光|蓄光|催熟|传果|初熟|蜂巢|免费换|果核|回收|拾光|幼果|提质|余晖|花蜜|鸟巢|拾取|射手距|枪管|附能|巨木血|荫种)$/.test(key)?'':'%'),fee:[3,5,5,8,10,8,14,14,20,24,32,42][j]}
+ let [key,label,num='1',effect]=w.split('/'),value=+num,id=beds.length===5&&j===10?'p5_stock':'p'+beds.length+'_'+j
+ let item={id,j,key,label,value,effect:effect||label+' +'+num+(/^(生命|晨愈|护盾|种苗|初始树人|树人生命|养分|阳光|晨光|投射物|换果|复活|免死|果耗|升级回血|年轮|树荫|孢时|晨养|升光|蓄光|催熟|传果|初熟|蜂巢|免费换|果核|回收|拾光|幼果|提质|余晖|花蜜|鸟巢|拾取|射手距|枪管|附能|巨木血|荫种)$/.test(key)?'':'%'),fee:bedFees[j]}
  bedKeys[id]=item;bedNodes.push(item);return item
  })
  beds.push({group,name,list})
@@ -1178,19 +1181,25 @@ bed(0,'防御与护盾','护盾/初始护盾/4 减伤/受到伤害减免/2 护�
 bed(0,'攻击与伤害','伤害/全局伤害/3 伤害/全局伤害/3 精英/对精英伤害/3 首击/满血目标伤害/5 伤害/全局伤害/4 斩杀/低血目标伤害/4 伤害/全局伤害/5 首领/对首领伤害/4 精英/对精英伤害/5 伤害/全局伤害/5 伤害/全局伤害/5 连击/连续攻击/1/连续命中同一敌人每次增伤1%，最多5%')
 bed(0,'攻速与数量','攻速/全局攻速/2 攻速/全局攻速/2 开场/前五秒攻速/3 攻速/全局攻速/2 精攻/精英猎手/1/击杀精英后五秒攻速提升5% 攻速/全局攻速/2 开场/前五秒攻速/3 攻速/全局攻速/3 连速/持久进攻/1/持续攻击每三秒攻速提升1%，最多4% 攻速/全局攻速/3 攻速/全局攻速/4 投射物/投射物数量/1')
 bed(0,'范围与暴击','范围/全局范围/2 暴击/暴击概率/2 暴伤/暴击伤害/5 暴击/暴击概率/2 范围/全局范围/2 暴伤/暴击伤害/5 暴击/暴击概率/3 范围/全局范围/3 暴击/暴击概率/3 范围/全局范围/4 暴击/暴击概率/5 暴鸣/花瓣爆裂/1/暴击时溅射15%伤害，间隔0.5秒')
-bed(1,'松鼠 · 养分','养分/初始养分/1 吸收/养分获取/4 养分/初始养分/2 吸收/养分获取/5 精养/精英储粮/1/击杀精英额外获得1养分 养分/初始养分/2 吸收/养分获取/6 晨养/每日养分/1 吸收/养分获取/10 退养/节约培育/1/每四次提升品质返还2养分')
+bed(1,'松鼠 · 养分','养分/初始养分/1 吸收/养分获取/4 养分/初始养分/2 吸收/养分获取/5 精养/精英储粮/1/击杀精英额外获得1养分 养分/初始养分/2 吸收/养分获取/6 晨养/每日养分/1 吸收/养分获取/10 退养/节约培育/1/每四次提升品质返还2养分 养分/初始储粮/4/初始养分 +4')
 bed(1,'兔子 · 成长','初熟/初果成长/1 催熟/晨露催熟/1/每天首颗浇灌的果实额外成长1点 幼果/新芽/1/每五颗新果中一颗额外成长1点 早熟/早熟精通/1/早熟果实再少需1点阳光 传果/邻枝分享/1/每天首次收获时两侧果实成长1点 巨熟/巨果培育/1/巨型果实少需1点阳光 幼果/新芽/1/每五颗新果中再有一颗额外成长1点 丰收/丰收季节/1/每五天所有果实额外成长1点 初熟/初果成长/1 共熟/共生培育/1/共生传播的成长进度增加1点 果耗/果实消耗/1/所有果实成熟所需阳光减少1点')
 bed(1,'蜜蜂 · 阳光','阳光/初始阳光/1 阳光/初始阳光/1 余晖/余晖/1/无伤守夜后获得1阳光 蜂巢/蜂巢/1/每五天获得1阳光 晨光/每日阳光/1 阳光/初始阳光/2 蜂巢/蜂巢/1/每五天再获得1阳光 花蜜/金色花蜜/1/黄金果收获额外返还1阳光 回光/循环采光/1/每消耗20点阳光返还1点 阳光/初始阳光/2 升光/光合作用/1/巨树达到十级后每日阳光增加1点')
 bed(1,'飞鸟 · 果园','换果/换果次数/1 回收/弃果回收/1/每天首次卸果获得1养分 提质/优良培育/1/第一个成熟日的首颗果实品质提升一级 换果/换果次数/1 拾光/果皮回收/1/每天首次卸下成熟果实获得1阳光 换果/换果次数/1 节养/熟果提质/1/每天首次提升成熟果品质少用1养分 免费换/候鸟返乡/1/每五天增加一次换果 换果/换果次数/1 提质/优良培育/1/第一个成熟日的第二颗果实品质提升一级 鸟巢/百鸟朝凤/1/第10和20天最低品质果实升至稀有')
 bed(1,'鹿群 · 变异','双养/双生滋养/1/双生果收获额外获得1养分 星升/星辰成长/5 连枝/连锁成长/1/连锁果实向邻枝多传递1点进度 金养/黄金滋养/1/黄金果收获额外获得2养分 杂交/杂交培育/1/杂交果实少需1点阳光 巨养/巨果滋养/1/巨型果实收获额外获得2养分 共养/共生滋养/1/共生果收获额外获得1阳光 星升/星辰成长/5 早养/早熟采集/1/早熟果收获额外获得1养分 鹿角/森林祝福/1/每天首颗变异果收获后最低进度果实成长2点')
-bed(3,'橡树 · 军团','树人生命/树人生命/4 树人攻速/树人攻速/3 树人伤害/树人伤害/3 树人生命/树人生命/5 树人移/树人移速/4 树人伤害/树人伤害/4 树人防御/树人减伤/3 树人攻速/树人攻速/4 树人生命/树人生命/6 树人伤害/树人伤害/4 树人伤害/树人伤害/4 种苗/森林卫队/1/选择森林苏醒时额外获得一名近战树人')
-bed(3,'橡树 · 兵种','幼生/幼树生命保留/3 箭速/箭矢飞速/8 巨木血/巨人生命/30 幼生/幼树生命保留/3 弓程/弓箭射程/5 巨木血/巨人生命/35 树人移/树人移速/4 箭速/箭矢飞速/8 树人防御/树人减伤/3 巨木血/巨人生命/45 弓程/弓箭射程/5 复活/快速萌发/1/树人复活时间减少1秒')
-bed(3,'铁木 · 火力','机伤/炮台伤害/3 机速/炮台射速/2 弹速/子弹速度/6 机伤/炮台伤害/3 炮程/炮台射程/4 弹速/子弹速度/6 机速/炮台射速/3 机伤/炮台伤害/4 炮程/炮台射程/4 机速/炮台射速/4 机伤/炮台伤害/5 备件/预制零件/1/机械萌芽时获得2个炮台零件')
-bed(3,'铁木 · 装配','炮域/爆炸范围/3 弹速/子弹速度/5 导速/制导速度/5 炮域/爆炸范围/3 装配/标准化生产/1/首次解锁新炮台时额外安装一座同型炮台 导速/制导速度/5 弹速/子弹速度/5 炮域/爆炸范围/3 机速/炮台射速/3 导速/制导速度/5 炮域/爆炸范围/3 余件/零件再用/1/每收获三颗机械果获得2个炮台零件')
-bed(3,'枫树 · 枝叶','根伤/突刺伤害/4 叶伤/飞叶伤害/4 叶速/飞叶速度/6 根速/突刺攻速/4 根域/突刺范围/4 叶频/飞叶攻速/4 根伤/突刺伤害/5 叶伤/飞叶伤害/5 叶速/飞叶速度/8 根速/突刺攻速/4 叶频/飞叶攻速/4 繁伤/枝叶伤害/6')
-bed(3,'枫树 · 共生','菌伤/菌毯伤害/5 菌域/菌毯范围/4 果速/落果速度/8 脂时/松脂持续时间/8 藤域/藤蔓范围/5 果速/落果速度/8 菌伤/菌毯伤害/6 菌域/菌毯范围/5 脂时/松脂持续时间/10 藤域/藤蔓范围/5 果速/落果速度/8 共击/共生威力/1/额外武器伤害提高4%')
+// Snapshot-only effects for runs started before 20.4. Never register these as purchasable nodes.
+const savedWoodSkills=[
+ '树人生命/4 树人攻速/3 树人伤害/3 树人生命/5 树人移/4 树人伤害/4 树人防御/3 树人攻速/4 树人生命/6 树人伤害/4 树人伤害/4 种苗/1',
+ '幼生/3 箭速/8 巨木血/30 幼生/3 弓程/5 巨木血/35 树人移/4 箭速/8 树人防御/3 巨木血/45 弓程/5 复活/1',
+ '机伤/3 机速/2 弹速/6 机伤/3 炮程/4 弹速/6 机速/3 机伤/4 炮程/4 机速/4 机伤/5 备件/1',
+ '炮域/3 弹速/5 导速/5 炮域/3 装配/1 导速/5 弹速/5 炮域/3 机速/3 导速/5 炮域/3 余件/1',
+ '根伤/4 叶伤/4 叶速/6 根速/4 根域/4 叶频/4 根伤/5 叶伤/5 叶速/8 根速/4 叶频/4 繁伤/6',
+ '菌伤/5 菌域/4 果速/8 脂时/8 藤域/5 果速/8 菌伤/6 菌域/5 脂时/10 藤域/5 果速/8 共击/1'
+]
+savedWoodSkills.forEach((row,i)=>row.split(' ').forEach((item,j)=>{
+ const [key,value]=item.split('/')
+ bedKeys['p'+(10+i)+'_'+j]={key,value:+value}
+}))
 function woodsCount(g){
- if(g===2)return Array.from({length:15},(_,i)=>+!!meta.n[i+30]).reduce((a,b)=>a+b)
  return bedNodes.filter(v=>meta.n[v.id]&&beds[+v.id.slice(1).split('_')[0]].group===g).length
 }
 function pathSkill(k){
@@ -1205,23 +1214,27 @@ function refundOld(){
 }
 refundOld()
 {
- // The active page is serialized twice, as meta.n and in loadouts.
+ // meta.n mirrors the active loadout. Retire purchases in both copies, refund once per class.
  const pages=meta.loadouts||[],active=meta.activeClass??0
- let paid=0
- for(const [index,book] of pages.entries()){
-  if(index!==active&&book?.p5_10)paid++
-  if(index!==active&&book)delete book.p5_10
+ const paid=new Set()
+ let refund=0
+ function retire(book,index){
+  for(const id of Object.keys(book||{})){
+   const wood=/^p1[0-5]_(\d+)$/.exec(id)
+   const fee=id==='p5_10'?bedFees[10]:wood?bedFees[+wood[1]]:/^(3\d|4[0-4])$/.test(id)?cost[+id%5]:0
+   if(!fee)continue
+   const purchase=index+'_'+id
+   if(book[id]&&!paid.has(purchase)){refund+=fee;paid.add(purchase)}
+   delete book[id]
+  }
  }
- if(meta.n.p5_10||pages[active]?.p5_10)paid++
- if(paid){
-  delete meta.n.p5_10
-  if(pages[active])delete pages[active].p5_10
-  meta.coin+=32*paid;memo={};save()
- }
+ retire(meta.n,active)
+ pages.forEach(retire)
+ if(refund){meta.coin+=refund;memo={};save()}
 }
 
 function grove(){
- if(group===2){oldGrove();twenty.tabs();return}
+ if(group!==0&&group!==1){group=-1;note('暂未开放');return}
  const tabs=beds.filter(q=>q.group===group),a=tabs[page21]||tabs[0],items=a.list,ink=tint[group]
  tile(13,10,614,340,'#102327fb','#99ab80')
  txt(groups[group]+'  ·  '+woodsCount(group)+' / '+tabs.reduce((v,q)=>v+q.list.length,0),108,29,13,ink)
@@ -1270,19 +1283,6 @@ function grove(){
  }
 }
 
-function oldGrove(){
-tile(24,14,592,330,'#10252cf7')
-txt(groups[group],320,35,16,tint[group]);txt('种子 '+meta.coin,81,35,11,G);tap(548,24,52,'返回',()=>group=-1)
-for(let i=0;i<3;i++){let x=132+i*188,l=group*3+i,pts=[[x,308],[x-43,252],[x+43,252],[x,192],[x,130]]
-pts.length=skills[l].length;txt(lanes[l],x,66,12,tint[group])
-pts.forEach(([u,v],j)=>{for(let k of req[j]){let [a,b]=pts[k];path([a,b,a,(v+b)/2,u,(v+b)/2,u,v],meta.n[l*5+k]?tint[group]:'#475856',1)}})
-pts.forEach(([u,v],j)=>{let id=l*5+j,own=meta.n[id],ok=req[j].every(k=>meta.n[l*5+k]),a=hit(u-42,v-22,84,44,()=>{
-if(meta.n[id]||!ok)return;if(meta.coin<cost[j])return note('种子不足');meta.coin-=cost[j];meta.n[id]=1;memo={};save();beep(990)})
-tile(u-42,v-22,84,44,own?'#375b41':a&&ok?'#495446':'#21343b',own?G:ok?tint[group]:'#45555d')
-let [name,amount]=labels[l][j]
-txt(name,u,v-(amount?12:6),10,ok?W:'#bfcbcf')
-if(amount)txt(amount,u,v,10,ok?tint[group]:'#bac9cc')
-txt(own?'已点亮':ok?'种子 × '+cost[j]:'未解锁',u,v+13,9,own||ok?G:'#899a99')})}}
 function tuft(x,y,s,p){
 oval(x,y,s,s*.65,p[0])
 for(let i=0;i<s*1.7;i++){let a=R()*pi*2,d=R()**.5,u=x+cos(a)*s*d,v=y+sin(a)*s*.62*d-3,l=clamp(floor(1.8+(y-v)/s*2+R()),1,4),r=2+R()*s*.22
@@ -2999,7 +2999,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.3'
+const gameVersion='20.4'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -3127,7 +3127,7 @@ flushStats()
 function menu(){
 woods(true);wind()
 txt('The Forest',107,46,25,G);txt('繁茂共生',107,93,11,'#94edb5');txt('种子 '+meta.coin+'     最佳纪录 '+meta.best+' 夜',95,73,11)
-;[[144,139],[103,261],[352,191],[247,273]].forEach(([x,y],i)=>{resident(i,x,y);let a=hit(x-52,y-34,104,74,()=>{difficultyOpen=false;page21=0;pin21=-1;asking21=false;group=i});txt(groups[i],x,y+29,a?13:10,a?G:W)})
+;[[144,139],[103,261],[352,191],[247,273]].forEach(([x,y],i)=>{resident(i,x,y);let a=hit(x-52,y-34,104,74,()=>{difficultyOpen=false;page21=0;pin21=-1;asking21=false;if(i>=2)return note('暂未开放');group=i});txt(groups[i],x,y+29,a?13:10,a?G:W)})
 difficultyPicker()
 if(!difficultyOpen){
  
@@ -25855,7 +25855,7 @@ const twenty=(()=>{
  cards,pools,pickCard,guest,volley,copies:()=>combat.copies||[],haste:()=>combat.high>timer?2.2:1,frozen:()=>combat.freeze>timer,
  draw:()=>leaves20.show(modal(),pickCard,()=>{buttons=[];overlay=null}), orchard:()=>leaves20.fruit()}
 })()
-function rewardFruit(f,t){reward(f,t)}
+function rewardFruit(f,t){return reward(f,t)}
 
 
 // 640 x 360 cut-pixel canopy. Each medallion has an individually drawn silhouette.
