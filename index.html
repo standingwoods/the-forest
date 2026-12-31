@@ -1110,7 +1110,7 @@ function continueRun(){
  r.nodes.forEach(restoreNode)
  r.green=new Set(r.green);r.tech.got=new Set(r.tech.got)
  if(s.phase==='day'&&!Array.isArray(r.orchard))throw Error()
- for(let f of r.orchard||[])if(f){checkGrade(f,r);f.flash=-1}
+ for(let f of r.orchard||[])if(f){checkGrade(f,r,true);f.flash=-1}
  r.mist=[];r.weather=[];r.eggs=[];r.fires=[];r.chief=r.elite=null;r.plan=planNight(r.night,r)
  run=r;twenty.profile(r.season.kind);runSkills=s.skills||{};memo={};RPG=s.army;points=s.points;chosen=s.chosen;speed=s.speed
  // A 20.3 windfall could serialize the attack rate as null. Recover earned fruit bonuses once.
@@ -3184,7 +3184,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.9'
+const gameVersion='20.10'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -4629,7 +4629,7 @@ function learnTech(o){
  if(k[0]==='L'){m.levels[i]++;mount(i)}
  if(k[0]==='A'){
  m.ammo.push(i)
- if(!o.freeAmmo||m.ammo.length===2)for(let v of everyRoot())if(/^A\d$/.test(v.tech)&&!v.used)v.wilt=true
+ if(!o.freeAmmo||m.ammo.length===2)for(let v of everyRoot())if(v!==o&&/^A\d$/.test(v.tech)&&!v.used)v.wilt=true
  }
  if(/^a\d/.test(k))m.ammoXp++
 }
@@ -7045,7 +7045,7 @@ function gearPanel(){
  let m=run.tech,f=run.orchard?.[chosen]
  buttons=[];box(0,0,640,360,'#0c1222b5')
  if(m.pick){
- tile(119,77,402,207);txt('机械果 · '+(f.q+1)+' 级',320,102,15,gradeInk(f.q))
+ tile(119,77,402,207);txt('机械果 · '+(f.q+1)+' 级',320,102,15,edge[f.q])
  txt(mechGain(f),320,126,11,G)
  let opts=gearFruit(f)
  opts.forEach((i,j)=>{
@@ -18451,7 +18451,8 @@ function makeShoulder(b){
  return {...source,...steelSlot(b),carried:true,cd:0,dmg:source.dmg*(1.25+.15*has('steelBore')),rate:source.rate*(1+.12*has('steelGun'))}
 }
 function gearProgress(f){
- return floor(4*fruitYield(f,7))
+ let x=4*min(f.q+1,3)
+ return min(12,floor(x*(f.m===1?2:f.m===2?3:f.m===8?1+f.age*(.25+val("星升")/100):1)))
 }
 // Targets already facing lethal incoming damage are a last resort. Share reservations across cooldowns.
 function firePlan(guns){
@@ -18918,7 +18919,7 @@ const branchNav=(()=>{
    if(q)row(1,key,gunNames[i],q,depth41(key))
   }
   if(root('fort1'))row(1,'fort','机械城墙',ranked('fort',root('fort1')),depth41('fort'))
-  row(1,'store','增强弹药库',latest(atlas.filter(q=>q.used&&/^[Aa]\d/.test(q.tech)))||root('store'))
+  row(1,'store','增强弹药库',root('store')||latest(atlas.filter(q=>q.used&&/^[Aa]\d/.test(q.tech))))
   row(1,'unlock','新型武器',root('unlock'))
   for(let [k,name] of Object.entries(greenWeapons)){
    let q=ranked(k,root(k))
@@ -18982,7 +18983,7 @@ else if(o.verd){
  if(o.verd==='web')r.slow=.45
  if(['fungus','bed2'].includes(o.verd))r.place=(r.place||0)+1
  let family=exclusive.find(a=>a.includes(o.verd))
- if(family)for(let v of everyRoot())if(v!==o&&family.includes(v.verd))v.wilt=true
+ if(family)for(let v of everyRoot())if(v!==o&&!v.used&&family.includes(v.verd))v.wilt=true
 }
 else if(o.tech)learnTech(o)
 else return
@@ -19074,16 +19075,21 @@ for(let o of atlas){
 let u=o.sx,v=o.sy,k=color(o)
 if(!o.draw||u< -84||u>724||v<12||v>320)continue
 let r=max(2,round((o.used?6:10)*min(z,1.42))),on=o===selected||tip===o
-if(o.wilt){path([u-3,v-4,u+3,v+4],'#a37960');line(u-3,v+4,u+3,v-4,'#a37960');continue}
-if(on||!o.used&&z>.38)oval(u,v,r+4,r+4,on?'#ffe48770':k+'35')
-oval(u,v,r+1,r+1,on?W:D);oval(u,v,r,r,k)
-if(!o.used){oval(u,v,r*.65,r*.65,D);dot(u,v,max(0,round(r*.27)),k)}
+if(on||!o.used&&!o.wilt&&z>.38)oval(u,v,r+4,r+4,on?'#ffe48770':k+'35')
+if(o.wilt){
+ const outer=on?G:'#977561',inside=on?'#ffdfa1':'#cca78e',d=max(1,round(r*.38))
+ oval(u,v,r+1,r+1,D);oval(u,v,r,r,outer);oval(u,v,max(1,r-2),max(1,r-2),'#372528')
+ if(r>=5){line(u-d,v-d,u+d,v+d,inside,1);line(u-d,v+d,u+d,v-d,inside,1)}
+}else{
+ oval(u,v,r+1,r+1,on?W:D);oval(u,v,r,r,k)
+ if(!o.used){oval(u,v,r*.65,r*.65,D);dot(u,v,max(0,round(r*.27)),k)}
+}
 if(z>.54){
  if((o.martial||o.forgeLv)&&o.grade41===3&&!o.used&&!o.wilt&&!gate41(o))for(let j of [-1,1]){let sx=u+j*(r+6);line(sx-2,v-4,sx+2,v-4,G);line(sx,v-7,sx,v-1,W)}
 gateMark41(o,u,v,r,z)
 if(o.titan)titans.glowRank(o,u,v,r)
-let label=o.minLv>RPG.up&&!o.used?'近战 '+o.minLv+' 级解锁':title(o),size=min(13,10.5*z,138*z/max(1,label.length))
-txt(label,u,v+r+11*min(z,1.6),size,on?G:o.used?'#c7b092':o.verd?.startsWith('芽')||sprigs.links.has(o.verd)?k:W)}
+let label=o.minLv>RPG.up&&!o.used&&!o.wilt?'近战 '+o.minLv+' 级解锁':title(o),size=min(13,10.5*z,138*z/max(1,label.length))
+txt(label,u,v+r+11*min(z,1.6),size,on?G:o.wilt?'#d0aa90':o.used?'#c7b092':o.verd?.startsWith('芽')||sprigs.links.has(o.verd)?k:W)}
 }
 c.restore()}
 function roots(){
@@ -19098,7 +19104,7 @@ tile(10,306,620,47)
 let o=tip||selected
 if(o){
 let st=gradeText41(o)
- if(o.minLv>RPG.up&&!o.used){txt('未解锁  ·  近战树人 '+o.minLv+' 级',260,321,11,G);txt('等级达标后，这根分支会自动展开。',260,339,10,W)}else{
+ if(o.minLv>RPG.up&&!o.used&&!o.wilt){txt('未解锁  ·  近战树人 '+o.minLv+' 级',260,321,11,G);txt('等级达标后，这根分支会自动展开。',260,339,10,W)}else{
 txt(st===title(o)?'主根  ·  '+st:st+'  ·  '+title(o),260,320,min(11,478/(st.length+title(o).length+3)),o.wilt?'#c59686':o.verd?.startsWith('芽')||sprigs.links.has(o.verd)?showGate41(o):G)
 let n=o.used?0:levelRecruitCount(o.id),melee=o.id?.startsWith('up')
 let recruits=n?(melee?(has('split')?'幼树人 +'+n*splitCount():'近战树人 +'+n):'树人弓箭手 +'+n)+'  ·  ':''
@@ -19148,7 +19154,7 @@ if(q.verd==='bastion'&&q.used){
  let a=gunIDs41.filter(i=>run.tech.guns.some(g=>g.i===i))
  tap(314,37,140,'要塞 · '+gunNames[run.bastion41??0],()=>{run.bastion41=a[(a.indexOf(run.bastion41??0)+1)%a.length]},G)
 }
-if(q.id==='form4'&&q.used){
+if(q.id==='form4'&&q.used&&(!tip||tip===q)){
  tile(10,306,620,47);txt('钢铁树神 · 强化肩炮',111,319,11,G)
  txt('继承武器等级与弹药 · 不消耗生长次数',111,338,9)
  drawMount({i:RPG.cannon},256,330,true)
@@ -19229,7 +19235,7 @@ if(!dragMap)return
 if(!dragMap.moved&&e.type==='pointerup'&&mode==='roots'){
 pointer(e);let q=atlas.filter(o=>o.draw&&(hypot(mx-o.sx,my-o.sy)<max(7,16*view.z)||view.z>.54&&abs(mx-o.sx)<67*view.z&&my>o.sy&&my-o.sy<36*view.z)).sort((a,b)=>hypot(a.sx-mx,a.sy-my)-hypot(b.sx-mx,b.sy-my))[0]
 selected=q||null
-if(q&&view.z<.55)panTo(320-q.x,155-q.y,1.05)}
+if(q&&view.z<.55)panTo(320-1.05*q.x,155-1.05*q.y,1.05)}
 if(!touchMap.size)dragMap=null}
 
 
@@ -20246,7 +20252,7 @@ function growOrchard(initial){
   const f=demo?fresh(0,0):grafted(i)?fresh(t):fresh(undefined,undefined,r.discard[i])
   delete r.discard[i]
   if(demo)f.lesson=true
-  if(initial&&i<val('提质'))f.q=min(3,f.q+1)
+  if(initial&&i<val('提质'))f.q=min(qualityCap(f),f.q+1)
   if(initial&&!i)f.g=min(need(f),2+val('初熟'))
   if(demo)r.sun=max(r.sun,need(f)-f.g)
   if(initial&&i===2||twenty.has("land")&&i>=capacity()-2)f.q=max(1,f.q)
@@ -20387,20 +20393,22 @@ function qualityRefund(previous){return (previous+1)%4===0?val('退养')*2:0}
 function harvestFood(f){return ({1:val('双养'),2:val('巨养')*2,3:val('早养'),5:val('金养')*2})[f.m]||0}
 function need(f){return max(1,(6-val('果耗'))*(f.m===2?2:1)-(f.m===3?3+val('早熟'):f.m===2?val('巨熟'):f.m===7?val('杂交'):0))}
 function unitCrop(t){return t===3||t===7}
-function qualityCap(f){return f.type===5||f.type===8?3:Infinity}
-function gradeInk(q){return edge[min(3,q)]}
-function gradeName(t,q){
- if(unitCrop(t))return ['一级','二级','三级'][q]||((q+1)+'级')
- return qualities[q]||('传说+'+(q-3))
-}
-function checkGrade(f,r){
+function qualityCap(f){return unitCrop(f.type)?2:3}
+function gradeName(t,q){return unitCrop(t)?['一级','二级','三级'][q]:qualities[q]}
+function checkGrade(f,r,resuming=false){
  const cap=qualityCap(f)
  if(f.q<cap)return
- // Switching to a limited variety must not discard nutrients spent above its last tier.
- const refund=f.extraFeed??(f.fed||0)
+ let refund=f.fed||0
+ if(resuming){
+  // 20.9 counted all feeding above legendary, including any partial next level.
+  refund=max(refund,f.extraFeed||0)
+  // Its fourth level on unit crops was not tracked separately. Never refund
+  // more than the full price of that level or the remaining investment.
+  if(cap===2&&f.q>2)refund+=min(6,max(0,(f.invested||0)-refund))
+ }
  r.food+=refund
  f.invested=max(0,(f.invested||0)-refund)
- f.fed=0;f.extraFeed=0;f.q=cap
+ f.fed=0;delete f.extraFeed;f.q=cap
 }
 function price(f){return 2*(f.q+1)-(f.g>=need(f)&&!run.daily?.coupon?val('节养'):0)}
 function rarity(t){return ['普通','稀有','超稀有'][fruitGroups.findIndex(a=>a.includes(t))]}
@@ -20419,29 +20427,32 @@ function removeFruit(i=chosen,managed=false){
  autoSave()
  if(!autoNotice.ok)note('自动保存失败，请手动保存')
 }
-function fruitYield(f,t=f.type){
- const grade=unitCrop(t)?f.q+1:f.q<3?1+f.q*.5:f.q
- const factor=f.m===1?2:f.m===2?3:f.m===8?1+f.age*(.25+val('星升')/100):1
- return fruits[t][2]*grade*factor
-}
 function bonus(f,t=f.type){
- if(t===7)return floor((gearProgress(f)+run.tech.parts+scrap(f))/4)
- const v=fruitYield(f,t)
- if(t===5)return min(4,round(v))
- if(t===8)return min(24,round(v))
- if(t===6)return round(v*(1+val('生命果')/100))
- if([0,1,4].includes(t)){
-  const scale=t===4?36:75
-  return max(1,round(v/(1+(f.m===8?f.starCost??0:run.invest[t])/scale)))
- }
- return round(v)
+let base=fruits[t][2],v=base*(unitCrop(t)?min(f.q+1,3):[1,1.5,2,3][f.q])*(f.m===1?2:f.m===2?3:f.m===8?1+f.age*(.25+val("星升")/100):1)
+if([0,1,4].includes(t)){
+ let scale=t===4?36:75
+ return max(1,round(min(v,base*4)/(1+(f.m===8?f.starCost??0:run.invest[t])/scale)))
 }
+if(t===8)return min(24,round(v))
+if(t===6)return round(v*(1+val('生命果')/100))
+if(t===7)return floor((gearProgress(f)+run.tech.parts+scrap(f))/4)
+if(t===3)return min(4,round(v))
+if(t===2)return min(3,round(v))
+if(t===5)return min(4,round(v))
+return round(v)}
 function gain(f,t=f.type,v=bonus(f,t)){if(t===3&&titans.state())return '巨人生命与伤害 +'+bonus(f,3)*8+'%';if(t===3)return '增加树人数量 +'+(bonus(f,3)+Number(learned('recruit20')))*splitCount();return fruits[t][1]+' +'+v+([0,1,4,8].includes(t)?'%':'')}
 function lifePercent(v){return round(v*5/36)}
 function starAtCap(f){
- return f.type===5?fruitYield(f)>=4:f.type===8&&fruitYield(f)>=24
+ if(f.type===7)return gearProgress(f)===12
+ if(f.type===3)return bonus(f,3)===4
+ let cap=[20,20,3,4,12,4,Infinity,3,24][f.type]
+ return fruits[f.type][2]*[1,1.5,2,3][f.q]*(1+f.age*(.25+val('星升')/100))>=cap
 }
 function effect(f){
+ if(unitCrop(f.type)&&(f.m===1||f.m===2)){
+  let cap=f.type===3?4:3
+  if((f.q+1)*(f.m===1?2:3)>cap)return (f.m===2?'阳光消耗翻倍 · ':'')+'变异收益上限 '+cap
+ }
  if(f.m===8){
  return starAtCap(f)?'星辰成长已达上限':'每夜 +'+(25+val('星升'))+'% · 已累积 +'+f.age*(25+val('星升'))+'%'
  }
@@ -20484,7 +20495,6 @@ if(k==='food'){
  if(f.q>=qualityCap(f))return
  if(r.food+.00001<1)return note('养分不足')
  r.food=max(0,r.food-1)
- if(f.q>=3)f.extraFeed=(f.extraFeed||0)+1
  f.fed=(f.fed||0)+1;f.invested=(f.invested||0)+1
 }
 if(k==='roll'){if(grafted(chosen))return note('请先取消这个枝头的留种');if(!r.roll)return;r.roll--;f.type=rollType([f.type,f.other]);delete f.options;checkGrade(f,r);lockStar(f)}
@@ -20997,11 +21007,8 @@ function gem(x,y,f,i,hover){
  if(f.m===5){path([a-7,b-5,a-4,b-1,a,b-7,a+4,b-1,a+7,b-5,a+5,b+3,a-5,b+3,a-7,b-5],D,1);box(a-5,b,11,4,'#ffbd18');for(let j of [-4,0,4])line(a+j,b,a+j*1.4,b-3-(j?0:2),'#fff564',1)}
  if(f.m===8){for(let j=0;j<3;j++)shineStar(a+cos(T+j*2)*6,b+sin(T+j*2)*6,'#fff67a',3)}
  if(f.m===9)for(let j of [-3,3]){oval(a+j,b,5,4,D);oval(a+j,b,4,3,G);oval(a+j,b,2,1,D)}
- const marks=f.q+Number(unitCrop(f.type))
- if(marks>3){
-  shineStar(x-25,y-18,edge[3]);txt(String(marks),x-17,y-18,10,edge[3],D,'left')
- }else for(let j=0;j<marks;j++){
-  let u=x-15-6*j,v=y-19+2*j;dot(u,v,2,D);shineStar(u,v,gradeInk(f.q))
+ for(let j=0;j<f.q+Number(unitCrop(f.type));j++){
+  let u=x-15-6*j,v=y-19+2*j;dot(u,v,2,D);shineStar(u,v,edge[f.q])
  }
  if(step===6){
   showMaturity(f,i,xx,y,r)
@@ -21115,7 +21122,7 @@ function fruitInfo(i){
  box(x+6,v-6,w-12,1,'#496058')
  txt(phaseNames[fruitPhase(f)],x+9,v+5,10,ripe?'#cfff83':G,D,'left')
  txt(ripe?(orchardTool?'右键放下工具':'左键收取'):f.g+' / '+need(f)+' 阳光',x+w-9,v+5,10,W,D,'right')
- txt(unitCrop(f.type)?'果实等级 '+(f.q+1):gradeName(f.type,f.q)+'品质',x+9,v+21,10,gradeInk(f.q),D,'left')
+ txt(unitCrop(f.type)?'果实等级 '+(f.q+1)+' / 3':gradeName(f.type,f.q)+'品质',x+9,v+21,10,edge[f.q],D,'left')
  txt(f.q>=qualityCap(f)?'品质已满':(f.fed||0)+' / '+price(f)+' 养分',x+w-9,v+21,10,'#c5fb8c',D,'right')
 }
 // Preferences and locks are part of the run. The animation and the draft never enter a save.
@@ -21133,8 +21140,8 @@ const keeper=(()=>{
   if(!Array.isArray(data?.rules)||data.rules.length!==cfg.rules.length)return cfg
   for(const [i,r] of data.rules.entries()){
    if(!Number.isInteger(r?.kind)||r.kind<0||r.kind>=labels.length||
-      !Number.isSafeInteger(r.grade)||r.grade<0||r.grade>qualityCap({type:i}))return defaults()
-   cfg.rules[i]={kind:r.kind,grade:r.grade}
+      !Number.isSafeInteger(r.grade)||r.grade<0)return defaults()
+   cfg.rules[i]={kind:r.kind,grade:min(r.grade,qualityCap({type:i}))}
   }
   for(const key of ['enabled','auto','star'])if(typeof data[key]==='boolean')cfg[key]=data[key]
   if(Number.isInteger(data.bank)&&data.bank>=0&&data.bank<bankOptions.length)cfg.bank=data.bank
@@ -21211,6 +21218,7 @@ const keeper=(()=>{
  }
  function goal(f,rule){
   if(rule.kind>=2)return f.q
+  if(unitCrop(f.type)&&(f.type===3?bonus(f,3)>=4:gearProgress(f)>=12))return f.q
   return min(rule.grade,qualityCap(f))
  }
  function harvestable(f,rule){
@@ -21256,7 +21264,7 @@ const keeper=(()=>{
  function bankPicker(){
   let index=draft.bank||0
   txt('养分策略',402,242,10,sand,D,'left')
-  button(458,231,126,21,bankOptions[index]+'  ›',mint,()=>draft.bank=cycle(index,4))
+  rowPicker(458,231,126,bankOptions[index],mint,d=>draft.bank=cycle(index,bankOptions.length,d))
   const {interest,available}=balance(draft)
   const message=run.night>=20?'最后一天，不预留养分':'可花 '+available+' 点  ·  预计明晨利息 +'+interest
   txt(message,401,265,10,dim,D,'left')
@@ -21462,6 +21470,23 @@ const keeper=(()=>{
   button(428,y,129,20,label,n<0?dim:n?sand:W,()=>change(1))
   button(560,y,24,20,'▶',mint,()=>change(1))
  }
+ function rowPicker(x,y,w,label,ink,step,selected=false){
+  const side=24,mid=w-2*side
+  const left=hit(x,y,side,20,()=>step(-1))
+  const center=hit(x+side,y,mid,20,()=>step(1))
+  const right=hit(x+w-side,y,side,20,()=>step(1))
+  const rim=selected?ink:'#45655e'
+  tile(x,y,w,20,selected?'#264d40':'#193538',rim)
+  if(center)box(x+side,y+1,mid,18,'#40634f')
+  for(const d of [-1,1]){
+   const hot=d<0?left:right,u=d<0?x:x+w-side
+   if(hot)tile(u,y,side,20,'#40634f',W)
+   else box(d<0?u+side-1:u,y+4,1,12,selected?'#887858':'#34564e')
+   const k=hot?W:selected?sand:mint
+   for(let i=0;i<5;i++)box(u+11+d*(i-2),y+5+i,2,10-2*i,k)
+  }
+  txt(label,x+w/2,y+11,10,center?W:ink)
+ }
  function settings(){
   if(!draft)return
   buttons=[];box(0,0,640,360,'#07161edb')
@@ -21477,14 +21502,10 @@ const keeper=(()=>{
    if(j%2===0)box(48,y,327,22,'#193633')
    fruitSprite(i,63,y+11,20)
    txt(fruits[i][0],81,y+11,11,halos[fruitGroups.findIndex(a=>a.includes(i))],D,'left')
-   button(162,y+1,105,20,labels[r.kind]+'  ›',colors[r.kind],()=>r.kind=cycle(r.kind,4),!r.kind)
+   rowPicker(162,y+1,105,labels[r.kind],colors[r.kind],d=>r.kind=cycle(r.kind,labels.length,d),!r.kind)
    if(r.kind<2){
-    const name=r.grade?gradeName(i,r.grade):'不提质',tint=r.grade?gradeInk(r.grade):dim
-    if(Number.isFinite(cap))button(275,y+1,96,20,name+'  ›',tint,()=>r.grade=cycle(r.grade,cap+1))
-    else{
-     button(275,y+1,25,20,'−',r.grade?mint:dim,()=>r.grade=max(0,r.grade-1))
-     button(302,y+1,69,20,name+'  +',tint,()=>r.grade++)
-    }
+    const name=r.grade?gradeName(i,r.grade):'不提质'
+    rowPicker(275,y+1,96,name,r.grade?edge[r.grade]:dim,d=>r.grade=cycle(r.grade,cap+1,d))
    }else txt(r.kind===3?'剪果得养分':'成熟即收',323,y+11,10,r.kind===3?rose:dim)
   }
   txt('机械果 · 默认炮台',402,75,11,sand,D,'left')
@@ -21982,6 +22003,7 @@ function syncGrowth(){
  r.counts=[0,0,0,0]
  function scan(n,p){
  n.parent=p
+ if(n.used&&n.wilt)n.wilt=false
  if(anchor[nodeKey(n)])n.bond=true
  if(n.tech==='unlock')n.desc='展开三种新武器，自选一座免费炮台'
  if(n.tech==='store')n.desc='全部炮台射速 +10%，可选择一种弹药'
@@ -23543,7 +23565,7 @@ function linkPass(advance=true){
  for(let [id,ok] of greenBonds)if(!['fork','spiral','road','leaf','bombard','fungus','vine','resin','wood','canopy'].includes(anchor[id])&&titans.allowed(id)&&!links41[id]&&ok())add(id,anchor[id],greenNode(id))
  for(let id of combos())if(!links41[id])add(id,anchor[id],uniqueNode(id))
 
- for(let [id,other] of [['factory','laserArcher'],['laserArcher','factory']])if(all.get(other)?.used&&all.get(id))all.get(id).wilt=true
+ for(let [id,other] of [['factory','laserArcher'],['laserArcher','factory']])if(all.get(other)?.used&&all.has(id)&&!all.get(id).used)all.get(id).wilt=true
  titans.prune();sprigs.seed();seven.settle()
  r.fresh41??=[]
  for(let q of all.values())if(q.bond){
@@ -23585,6 +23607,7 @@ function gateMark41(o,u,v,r,z){
  }
 }
 function gradeText41(o){
+ if(o.wilt)return '已枯萎'
  let g=gate41(o),v=rank41(o)
  if(o.bond&&sprigs.links.has(o.verd))return o.used?'已生长 · 流派联动':'流派联动'
  if(o.verd?.startsWith('芽')&&!o.wilt){
@@ -23600,8 +23623,7 @@ function gradeText41(o){
    if(o.forgeLv)return '已生长 · '+gradeName41[o.grade41]
    return '已生长'
   }
- if(o.wilt)return '已枯萎'
- if(o.mastery||seven.numeric.has(nodeKey(o))||/^(training|b\d)/.test(nodeKey(o)))return '7 级 · 满级强化'
+  if(o.mastery||seven.numeric.has(nodeKey(o))||/^(training|b\d)/.test(nodeKey(o)))return '7 级 · 满级强化'
  if(v&&v.n>1){
   if(o.waiver)return '本级机制已学完 · 可以晋级'
   let cost=needSkills41(v.key,v.n),extra=remaining41(v.key)-cost
@@ -24992,7 +25014,7 @@ const titans=(()=>{
   }
   for(let q of everyRoot()){
    let k=nodeKey(q)
-   if(isMelee(k)||track41(q)==='up'||q.martial||!allowed(k))q.wilt=true
+   if(!q.used&&(isMelee(k)||track41(q)==='up'||q.martial||!allowed(k)))q.wilt=true
   }
  }
  function migrate(s){
@@ -26521,16 +26543,176 @@ function openNextGrowth(){
  if(r.night===19)r.warning=3.7
  nav(null);go('roots')
 }
+// Retain surviving sprites only for rendering, outside the combat lists.
+// No damage, on-kill callbacks, drops or combat timers run during the pulse.
+const renewal=(()=>{
+ const x=53,y=189,duration=1.92
+ const unit=t=>clamp(t,0,1)
+ const ease=t=>{t=unit(t);return t*t*(3-2*t)}
+ const noise=i=>{let n=sin(i*41.751+15.21)*42711;return n-floor(n)}
+ function begin(enemies){
+  const marks=enemies.filter(e=>e.hp>0&&e.x<688).map(sprite=>{
+   const a=clamp(sprite.x,0,640),b=clamp(sprite.y-9,0,360)
+   return {sprite,a,b,d:hypot(a-x,b-y),at:-1}
+  })
+  return {marks,t:0,survivors:[]}
+ }
+ // Irregular, nested wood-grain bands. Scan the two visible halves in
+ // pixel rows, keeping the front continuous even at the edge of the screen.
+ function band(r,w,k,skew=0){
+  if(r<1||r>670)return
+  const inner=max(0,r-w)
+  for(let j=max(-y,-floor(r));j<=min(359-y,floor(r));j++){
+   let dx=Math.sqrt(max(0,r*r-j*j)),di=Math.sqrt(max(0,inner*inner-j*j))
+   let off=round(skew*(sin(j*.077+r*.024)+.38*sin(j*.27-r*.04)))
+   const l=round(di+off),h=round(dx+off)
+   box(x+l,y+j,h-l+1,1,k)
+   if(l<=x)box(x-h,y+j,h-l+1,1,k)
+  }
+ }
+ function star(u,v,s,k){
+  s=round(s)
+  if(s<=0)return
+  box(u-s,v,2*s+1,1,k);box(u,v-s-1,1,2*s+3,k)
+  if(s>3){dot(u,v,1,'#ffdc70');dot(u,v,0,W)}
+ }
+ function leaf(a,b,dir,lit){
+  const dx=cos(dir),dy=sin(dir)
+  line(a-3*dx,b-3*dy,a+2*dx,b+2*dy,'#247653',1)
+  line(a-2*dx,b-2*dy-1,a+3*dx,b+3*dy-1,lit?'#d9ff7b':'#72d879',1)
+  line(a-2*dx,b-2*dy,a+4*dx,b+4*dy,lit?'#fffbc4':'#d1fc89')
+ }
+ function sprout(t){
+  const grow=ease((t-.28)/.41),lift=round(grow*9)
+  if(!lift)return
+  const k=y+4-lift
+  path([x,y+10,x-2,k+5,x+2,k-2],'#43441f',2)
+  path([x,y+10,x-2,k+5,x+2,k-2],'#fff296',1)
+  for(const d of [1,-1]){
+   const h=round(17*grow)*(d>0?1:.82),a=k+(d<0?5:0)
+   for(let i=floor(h);i>=0;i--){
+    const p=i/h,w=round(sin(pi*p)**.8*h*.31),v=a-round(p*h*(d>0?.73:.54))
+    box(x+i*d,v-w-2,1,2*w+5,'#374328')
+    box(x+i*d,v-w-1,1,2*w+3,'#50823f')
+    box(x+i*d,v-w-1,1,w+1,'#c6f779')
+    box(x+i*d,v-w-1,1,1,'#fffec1')
+    if(i<h-2)box(x+i*d,v,1,1,'#fff18d')
+   }
+  }
+  star(x+18,y-18,4*sin(pi*unit((t-.6)/.43)),'#fff9ad')
+ }
+ function burst(t,r){
+  const wind=ease(t/.25),p=unit((t-.26)/.80),glow=1-ease((t-.81)/.51)
+  c.save()
+  c.globalAlpha=.30*wind*glow
+  box(0,0,640,360,'#08182b')
+  c.globalAlpha=1
+  if(t<.4){
+   for(let i=0;i<34;i++){
+    const a=i*2.4-t*3,d=18+(1-wind)*(35+noise(i)*99)
+    star(x+cos(a)*d,y+sin(a)*d,wind*(2+i%4),'#fff5af')
+   }
+  }
+  if(t>.26&&glow>0){
+   c.globalAlpha=glow
+   band(r,26,'#a2ff912b',2)
+   band(r+3,2,'#79ffd482',1)
+   band(r,7,'#92ff79b0',2)
+   band(r-1,2,'#ffffd2',2)
+   band(r-11,1,'#ffcf61',2)
+   band(r*.88,2,'#f4ffa068',1)
+   band(r*.71,1,'#79efad56',2)
+   for(let i=0;i<112;i++){
+    const dir=noise(i)*3.9-1.95,s=sin(dir),co=cos(dir),d=r*(1-noise(i+419)*.38)
+    const u=x+d*co,v=y+d*s
+    if(u<0||v<0||v>360||u>640)continue
+    const n=(1-p)*(6+noise(i+140)*45)
+    line(u-n*co,v-n*s,u,v,i%3?'#fff7a998':'#76ffd58f')
+    if(i%3===1)leaf(u,v,dir+t*9,i%2)
+    else star(u,v,2+noise(i+15)*3,'#fffea9')
+   }
+  }
+  c.globalAlpha=wind*(1-ease((t-.78)/.63))
+  const light=17+18*wind+8*sin(p*pi)
+  oval(x,y,light+18,light+18,'#75f56930')
+  oval(x,y,light+5,light+5,'#f2ff6459')
+  oval(x,y,light,light,'#57311795')
+  for(let j=0;j<5;j++)band(light-j*6,1+j%2,j===0?'#fff9bc':j%2?'#ffb94acf':'#ffdf7b96',1)
+  band(light+5,1,'#fff1a4')
+  star(x,y,(6+16*sin(p*pi))*(1-ease((t-.32)/.22)),'#fff8ac')
+  sprout(t)
+  if(t>.26){
+   const flare=(1-p)**4
+   c.globalAlpha=flare
+   oval(x,y,48,48,'#ffffd8')
+   box(0,y-1,540,2,'#fff7c6');box(x-1,0,2,360,'#fff7c6')
+   box(0,0,640,360,'#fffbaa4a')
+  }
+  c.restore()
+ }
+ function draw(s,dt){
+  const last=s.t,t=s.t+=dt,p=unit((t-.26)/.80),r=645*p*(1.42-.42*p)
+  if(last===0&&dt)beep(210,.26,'triangle',.07)
+  if(last<.26&&t>=.26){beep(126,.7,'sine',.17);beep(340,.33,'sawtooth',.037)}
+  if(last<1.04&&t>=1.04)beep(1030,.42,'sine',.04)
+  s.survivors.length=0
+  for(const m of s.marks){
+   if(r<m.d||t<.26)s.survivors.push(m.sprite)
+   else if(m.at<0)m.at=t
+  }
+  const shake=sin(112*t)*3*(1-unit((t-.26)/.28))*(t>.26)
+  c.save()
+  c.translate(round(shake),round(shake*.51))
+  world(0);burst(t,r)
+  for(const m of s.marks){
+   const u=(t-m.at)/.32
+   if(m.at<0||u>=1)continue
+   for(let j=0;j<6;j++){
+    const a=j*2.4+m.d,d=u*(11+3*j),i=m.a+d*cos(a)+u*12,h=m.b+d*sin(a)-u*14
+    star(i,h,(1-u)*(j?3:11),j%2?'#f7ffa5':'#96ffb7')
+   }
+  }
+  c.restore()
+  // Mirror the recovery in the normal health bar. The checkpoint already
+  // contains full health, including when the page is closed mid-effect.
+  const fill=ease((t-.65)/.44)
+  tile(10,8,178,28);txt('Lv.'+run.lv,32,22,11,G)
+  bar(54,14,123,9,fill,fill<1?'#77e893':'#c94e46')
+  bar(54,26,123,4,run.xp/(9+run.lv),'#a0dd65')
+  txt(round(run.max*fill)+' / '+run.max,113,18,9)
+  if(fill&&t<1.30)star(55+121*fill,18,6*(1-ease((t-1.09)/.21)),W)
+  ringHud()
+  const fade=ease((t-.04)/.18)*(1-ease((t-1.55)/.37))
+  c.save();c.globalAlpha=fade
+  const top=round(52+9*(1-fade))
+  for(let j=0;j<5;j++)box(234+7*j,top-13-j,172-14*j,27+2*j,'#0c2027a1')
+  for(const dir of [-1,1]){
+   const a=320+dir*54
+   line(a,top,320+dir*91,top,'#b28a54');star(320+dir*80,top,3,'#ffdf85')
+   leaf(a+dir*8,top-3,-dir*.56,true);leaf(a+dir*13,top+3,dir*.62,false)
+  }
+  txt('年轮触发',320,top,20,'#fff2a2')
+  c.globalAlpha*=ease((t-.89)/.22)
+  txt('巨树生命已回满',320,top+27,13,'#b7ff9e')
+  c.restore()
+  return t>=duration
+ }
+ return {begin,draw,duration}
+})()
+
 function useGrowthRing(){
  const r=run
  if(mode!=='night'||r.intro||r.night>=20||r.plan.boss||r.escapeNight)return false
  r.escapeNight=r.night
+ const pulse=renewal.begin(en)
  r.hurt=true;r.hp=r.max;r.shield=0;r.rate=r.baseRate;r.shown=r.lv
  // No kill or experience for survivors. End-of-night companions keep their normal state.
  if(!finish){fusion.finish();titans.closeNight();prepareFoundry()}
  r.eggs=[];r.weather=[];r.mist=[];r.tech.shells=[];r.tech.cloud=[]
  en=[];shots=[];flying=[];events=[];battleDebt=0
  openNextGrowth()
+ travel.ring=pulse
+ if(autoNotice)autoNotice.until+=renewal.duration
  return true
 }
 function ringHud(){
@@ -26672,7 +26854,8 @@ function drawBoughs(){
  treetopGuns()
  covered=true
 }
-for(let e of [...en,...buddies].sort((a,b)=>depth(a)-depth(b))){
+const actors=travel?.ring?.survivors||en
+for(let e of [...actors,...buddies].sort((a,b)=>depth(a)-depth(b))){
  if(!covered&&depth(e)>=boughLine)drawBoughs()
 if(e.role!==undefined){
  if(!covered)lane?.flush()
@@ -26692,6 +26875,7 @@ else{
 }
 }
 if(!covered)drawBoughs()
+if(travel?.ring)return
 impactArt.draw();renderSkills();martial.render()
 titans.drawTop()
 if(r.faction===3)colony.top()
@@ -28286,7 +28470,7 @@ const seven=(()=>{
   if(q.mastery){
    const k=own(q),v=(a.mastery??={})[k]??=[0,0]
    v[q.stat]++
-   for(const o of everyRoot())if(o.mastery===q.mastery&&own(o)===k&&o!==q)o.wilt=true
+   for(const o of everyRoot())if(!o.used&&o.mastery===q.mastery&&own(o)===k&&o!==q)o.wilt=true
   }
  }
  function mod(key,i){return (run?.season?.mastery?.[key]?.[i]||0)*(i?.05:.08)}
@@ -31592,6 +31776,10 @@ if(!paused&&!dialog){
  if(!travel&&mode==='night')advanceCombat(delta)
  if(emberHost.film){emberHost.show(0);requestAnimationFrame(frame);return}
 }
+if(travel?.ring){
+ if(renewal.draw(travel.ring,dialog?0:dt))delete travel.ring
+ requestAnimationFrame(frame);return
+}
 if(mode==='menu')menu()
 else if(travel){let p=min(1,(travel.t+=dialog?0:dt)/travel.d);world(travel.from+(travel.to-travel.from)*p*p*(3-2*p));if(p>=1)travel=null}
 else{world(pos[mode]);if(mode==='plant')previewPlot();if(mode==='day')day();if(mode==='roots'){roots();if(!growing&&run.queue.length)prizePanel();if(growing){buttons=[];if(!dialog)growing.t+=dt;if(growing.t>1.04&&!dialog)nextRoot()}}if(mode==='night'){if(run.intro)openingPanel();else if(!paused||roster||run.tech.menu)hud()};particles(paused||dialog?0:dt)
@@ -31628,6 +31816,7 @@ window.onkeydown=e=>{
  if(twenty.modal()){twenty.key(e);return}
  
  if(finale27)return
+ if(travel?.ring)return
  if(emberHost.film){if(e.key==='Escape')paused=!paused;return}
  if(mode==='day'&&e.key==='Escape'&&!dialog&&keeper.panel()){
   if(!e.repeat)keeper.cancel()
