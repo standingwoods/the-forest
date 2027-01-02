@@ -3189,7 +3189,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.12'
+const gameVersion='20.13'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -31989,6 +31989,7 @@ const canopy211=(()=>{
    const sib=!free&&isTip&&s.doubleTips?available(k).filter(p=>p!==q&&!typePick(p)&&!p.asleep&&!p.bud&&!p.mastery):[]
    growOne(q,free)
    if(!q.used)return
+   if(isTip&&prev&&splitTrack(k))q.tier211=prev
    focusKey=k;popup=''
    if(!free&&sib.length){
     let p=sib.find(v=>valid(v)&&!v.wilt)
@@ -32041,7 +32042,7 @@ const canopy211=(()=>{
   const row=(q,p,x,y,kind,k,n=0,slot=-1)=>{
    const id=slot<0&&n?k+'#'+n:q
    const tone=kind==='wilt'?'#745649':kind==='lock'?'#97704b':kind==='bud'||kind==='rank'||kind==='joint'?'#f7b752':kind==='old'?'#c9965c':showGate41(q)
-   const b={q,px:p.x,py:p.y,x,y,kind,k,id,n,slot,tone}
+   const b={q,from:p,px:p.x,py:p.y,x,y,kind,k,id,n,slot,tone}
    paths.push(b)
    if(q){q.x=x;q.y=y;render.push(q);if(kind==='bud')pins.set(k,q)}
    return b
@@ -32060,12 +32061,13 @@ const canopy211=(()=>{
     for(const [j,list] of archives.entries()){
       list.sort((a,b)=>(a.pickOrder||Infinity)-(b.pickOrder||Infinity))
       list.forEach((q,i)=>{
-        const dx=(j?1:-1)*(68+75*(i%3)),dy=(current?-1:1)*(45+floor(i/3)*49+7*(i%2))
+        // Old picks stay on the same side of their level even after a rank-up.
+        const dx=(j?1:-1)*(68+75*(i%3)),dy=-56-floor(i/3)*45-5*(i%2)
         widths.set(q,35)
         row(q,b,x+dx,y+dy,q.used?'old':'wilt',k,n,i)
       })
     }
-    if(!current)return 105+max(...archives.map(a=>Math.ceil(a.length/3)))*49
+    if(!current)return 165
     const place=(q,p,dx,dy,slot,w)=>{
       q.fork211=slot;widths.set(q,w)
       return row(q,p,x+dx,y+dy,'choice',k,n,slot)
@@ -32096,26 +32098,36 @@ const canopy211=(()=>{
       const cx=cols===1?132:cols===2?82+108*j:64+75*j
       const head=row(null,branch,x+cx,y-10-(j%2)*9,'joint',k,n,10+j)
       head.id=k+'#'+n+'-'+lane;head.label=label;head.tone=tone
-      head.delay=.075*j
       branch=head
       const menu=['arrows','ammo','equip'].includes(lane)
       if(menu)items.sort((a,b)=>nodeKey(a).localeCompare(nodeKey(b)))
-      const spread=cols===1&&items.length>1
+      // A spent technique leaves a socket. Refill it before moving a sibling.
+      const places=[]
+      if(menu)places.push(...items)
+      else{
+        const rest=[]
+        for(const q of items){
+          const i=q.fork211-4
+          if(Number.isInteger(i)&&i>=0&&i<slots(k)&&!places[i])places[i]=q
+          else rest.push(q)
+        }
+        for(const q of rest){let i=0;while(places[i])i++;places[i]=q}
+      }
+      const spread=cols===1
       let stem=head
-      items.forEach((q,i)=>{
+      for(const [i,q] of places.entries()){
         const r=spread?floor(i/2):i,side=i%2?1:-1
-        const gap=items.length>(spread?6:3)?43:55
+        const gap=spread?(places.length>6?43:55):slots(k)>3?43:55
         const dy=gap===43?21:30
         if(r&&(!spread||!(i%2))){
           const stemX=spread?cx:cx-(cols===3?26:36)
           stem=row(null,stem,x+stemX+(r%2?3:-3),y+dy+r*gap-18,'joint',k,n,14+r)
           stem.id=head.id+'-'+r
-          stem.delay=head.delay+.08+(r-1)*.05
         }
+        if(!q)continue
         const dx=spread?side*(r%2?59:50):r%2?4:-3
-        const tip=place(q,stem,cx+dx,dy+r*gap+(spread?4*(i%2):3*(j%2)),i+4,cols===3?35:46)
-        tip.delay=head.delay+.08+r*.05
-      })
+        place(q,stem,cx+dx,dy+r*gap+(spread?4*(i%2):3*(j%2)),i+4,cols===3?35:46)
+      }
     }
     return 165
   }
@@ -32144,9 +32156,10 @@ const canopy211=(()=>{
     for(let n=1;n<=rank;n++){
       const current=n===rank,anchor=current?active(k)||q:ranks[n]===active(k)?null:ranks[n]
       const tips=branches.get(n)||[],filled=new Set()
-      if(current&&splitTrack(k)){
+      if(splitTrack(k)){
         const archive=tips.filter(v=>v.used||v.wilt)
-        y+=49*Math.ceil(max(archive.filter(v=>family(v,k)).length,archive.filter(v=>!family(v,k)).length)/3)
+        const rows=Math.ceil(max(archive.filter(v=>family(v,k)).length,archive.filter(v=>!family(v,k)).length)/3)
+        y+=45*max(0,rows-(n===1?1:3))
       }
       const b=row(anchor,p,cx,y,current?'bud':'rank',k,n)
       if(splitTrack(k)){y+=sideRoots(b,tips,current);p=b;continue}
@@ -32158,8 +32171,11 @@ const canopy211=(()=>{
         if(filled.has(slot)){slot=0;while(filled.has(slot))slot++}
         filled.add(slot);v.tier211=n;v.fork211=slot
         const [dx,dy]=forks[slot%forks.length],r=floor(slot/forks.length)
-        if(r&&wing.y<y+r*156)wing=row(null,wing,cx,y+r*156,'joint',k,0)
-        row(v,r?{x:cx,y:y+r*156}:b,cx+dx,y+r*156+dy,v.used?'old':v.wilt?'wilt':'choice',k,n,slot)
+        if(r&&wing.y<y+r*156){
+          wing=row(null,wing,cx,y+r*156,'joint',k,0)
+          wing.id=k+'#'+n+'-extra-'+r
+        }
+        row(v,r?wing:b,cx+dx,y+r*156+dy,v.used?'old':v.wilt?'wilt':'choice',k,n,slot)
       }
       p=wing;y=p.y+156
     }
@@ -32169,23 +32185,58 @@ const canopy211=(()=>{
   bounds={left:min(0,...paths.map(v=>v.x))-76,right:max(0,...paths.map(v=>v.x))+76,bottom:max(...paths.map(v=>v.y))+50}
   flow=null
   if(moving){
-    const prior=new Map(prev.filter(b=>b.id).map(b=>[b.id,b])),used=new Set(),changes=new Map()
+    const prior=new Map(prev.filter(b=>b.id).map(b=>[b.id,b])),kept=new Map(),changes=new Map()
     for(const b of paths){
-     const was=prior.get(b.id)
-     if(was&&(was.n===b.n&&was.slot===b.slot||b.slot<0&&was.slot<0)){
-       changes.set(b,was);used.add(was)
+     const was=prior.get(b.id)||(b.n===1&&b.slot<0&&prev.find(a=>a.k===b.k&&a.kind==='unlock'))
+     // A tip moved to the history row is a new short root, not a travelling icon.
+     if(was&&(b.slot<0&&was.slot<0||was.n===b.n&&was.slot===b.slot&&was.kind===b.kind&&changes.get(b.from)===was.from)){
+       changes.set(b,was);kept.set(was,b)
      }
     }
     const k=track(o),p=pins.get(k)||o,prevPin=prev.find(b=>b.kind==='bud'&&b.k===k)
-    const chosen=prev.find(b=>b.q===o)
-    flow={clock:growing,k,chosen,changes,fade:prev.filter(b=>!used.has(b)),ranked:!!prevPin&&level(k)>prevPin.n}
+    const chosen=prev.find(b=>b.q===o&&b.kind==='choice')
+    flow=planGrowth(prev,chosen,changes,kept,!!prevPin&&level(k)>prevPin.n)
     const z=view.z,vx=view.x+z*p.x,vy=view.y+z*p.y
-    const tx=clamp(vx,min(250,110+135*z),max(260,402-135*z))
-    const ty=clamp(vy,88,max(96,269-160*z))
+    const sameRank=prevPin&&prevPin.n===level(k)
+    const tx=clamp(sameRank?view.x+z*prevPin.x:vx,min(250,110+135*z),max(260,402-135*z))
+    const ty=clamp(sameRank?view.y+z*prevPin.y:vy,88,max(96,271-160*z))
     if(abs(tx-vx)+abs(ty-vy)>1){
       panTo(view.x+tx-vx,view.y+ty-vy,z);mapMove.grow211=true
-    }else mapMove=null
+    }else if(vx!==tx||vy!==ty){view.x+=tx-vx;view.y+=ty-vy;mapMove=null}
+    else mapMove=null
   }else if(!o)fitMap(false);else if(track(o))focus(o);else panTo(276-o.x,90-o.y,1)
+ }
+ // Schedule connected chains once per pick. A side shoot may start only when
+ // its parent has reached that junction, including a third weapon's last fork.
+ function planGrowth(prev,chosen,changes,kept,ranked){
+   const fade=prev.filter(b=>!kept.has(b)),charge=new Map(),growth=new Map()
+   const length=b=>hypot(b.x-b.px,b.y-b.py)
+   const route=[]
+   for(let p=chosen;p&&p.slot>=0;p=p.from)route.push(p)
+   const speed=max(1,route.reduce((d,p)=>d+length(p),0))/.29
+   let t=0
+   for(const p of route){
+     const duration=length(p)/speed
+     charge.set(p,{at:t,duration});t+=duration
+   }
+   const tail=new Map()
+   for(let i=paths.length-1;i>=0;i--){
+     const b=paths[i]
+     if(changes.has(b))continue
+     const duration=clamp(length(b)*.0016+.045,.08,b.kind==='joint'?.21:.36)
+     const total=duration+(tail.get(b)||0)
+     tail.set(b.from,max(tail.get(b.from)||0,total))
+     growth.set(b,{duration,total})
+   }
+   for(const b of paths){
+     const step=growth.get(b)
+     if(!step)continue
+     const parent=growth.get(b.from)
+     const start=b.kind==='old'||b.kind==='wilt'?.28:b.slot>=0||b.kind==='lock'?(ranked?.45:.28):.08
+     step.at=max(start,parent?parent.at+parent.duration:0)
+     step.duration*=min(1,(.96-step.at)/step.total)
+   }
+   return {clock:growing,fade,charge,changes,kept,growth}
  }
  // Use a fixed curve per socket, including the preview for the next level.
  // Only reveal that curve along its length. Neither time nor tree depth reseeds it.
@@ -32204,11 +32255,12 @@ const canopy211=(()=>{
      pts.push(p);if(t===f)break
    }
    if(z>.42&&b.kind!=='wilt'){
-     const s=z*(spine?1.35:1)
+     const s=z*(spine?1.35:clamp(hypot(dx,dy)/(100*z),.38,1))
+     const outward=spine?0:smooth((abs(dx)/z-35)/40)
      for(let i=5;i<pts.length-2;i+=5){
        const [a,d]=pts[i],side=(i%2?1:-1),j=seed+i*19
        let l=smooth((f-i/n)*5),w=side*(10+5*cos(j))*s*l,h=(9+7*abs(sin(j)))*s*l
-       if(!spine&&abs(dx)>55){w=abs(w)*(dx>0?1:-1);h*=side}
+       w+=(abs(w)*(dx>0?1:-1)-w)*outward;h*=1+(side-1)*outward
        let U=a+.6*w,V=d+.53*h,X=a+1.38*w,Y=d+h*1.55
        const twig=[a,d,a+w*.51,d+h*.19,U,V,a+1.04*w,d+h*.81,X,Y,X+sin(j)*5*s*l,Y+h*.38]
        path(twig,'#955a45')
@@ -32248,7 +32300,21 @@ const canopy211=(()=>{
    if(t>=1)mapMove=null
   }
   tip=null;lockHint=''
-  const {x,y,z}=view,anim=flow&&flow.clock===growing?flow:null,time=anim?growing.t:2,h=smooth((time-.1)/.75)
+  const {x,y,z}=view,anim=flow&&flow.clock===growing?flow:null,time=anim?growing.t:2,h=smooth((time-.14)/.78)
+  // Interpolate the junctions, then attach each segment to its parent's
+  // displayed tip. New segments follow their base while the camera pans.
+  if(anim){
+    for(const b of paths){
+      const was=anim.changes.get(b)
+      b.ax=was?was.x+(b.x-was.x)*h:b.x+(b.from.ax??b.px)-b.px
+      b.ay=was?was.y+(b.y-was.y)*h:b.y+(b.from.ay??b.py)-b.py
+    }
+    for(const b of anim.fade){
+      const parent=anim.kept.get(b.from)||b.from
+      b.ax=b.x+(parent.ax??b.px)-b.px
+      b.ay=b.y+(parent.ay??b.py)-b.py
+    }
+  }
   c.save();c.beginPath();c.rect(0,34,640,270);c.clip()
   box(0,33,640,274,'#190e1b4a')
   if(y>-15&&x>-20&&x<660)line(x-3*z,y-115*z,x,y,'#ae6942',max(1,round(6*z)))
@@ -32256,26 +32322,24 @@ const canopy211=(()=>{
   const stamps=[]
   function paint(b,ghost=false){
     const {q,k,kind}=b,was=!ghost&&anim?.changes.get(b)
-    const rank=kind==='rank'||kind==='bud',choice=b.slot>=0,seal=was?.kind==='lock'&&rank,wasBud=was?.kind==='bud'&&kind==='rank'
-    // Stagger the crown of each equipment branch, its stem and the short tips.
-    const timed=b.delay!=null,rate=anim?.ranked?1:1.5
-    const at=choice?(anim?.ranked?.49:.28)+(timed?rate*b.delay:.042*(b.slot%4)):kind==='lock'?.40:.09
-    const duration=timed?rate*(kind==='joint'?(b.label?.09:.06):.16):choice?.35:.49
-    let f=ghost?1:was?1:smooth((time-at)/duration),fade=ghost?1-smooth(time/.36):1
+    const rank=kind==='rank'||kind==='bud',seal=was?.kind==='lock'&&rank,wasBud=was?.kind==='bud'&&kind==='rank'
+    const step=anim?.growth.get(b),pulse=anim?.charge.get(ghost?b:was)
+    const f=step?smooth((time-step.at)/step.duration):1
+    const fade=ghost?1-smooth((time-(pulse?pulse.at+pulse.duration:0))/.24):1
     if(!ghost&&q)q.draw=false
     if(!f||!fade)return
-    const blend=(a,t)=>was&&a!==t?t+(a-t)*h:t
-    const u=x+z*blend(was?.x,b.x),v=y+z*blend(was?.y,b.y)
-    const px=x+z*blend(was?.px,b.px),py=y+z*blend(was?.py,b.py)
+    const parent=ghost?anim.kept.get(b.from)||b.from:b.from
+    const u=x+z*(anim?b.ax:b.x),v=y+z*(anim?b.ay:b.y)
+    const px=x+z*(anim?parent.ax??b.px:b.px),py=y+z*(anim?parent.ay??b.py:b.py)
     if(q&&!ghost){q.sx=u;q.sy=v}
     if(max(px,u)<-76||min(px,u)>710||max(py,v)<2||min(py,v)>335)return
     const opened=seal?smooth((time-.24)/.24):1
-    const ray=was&&was===anim?.chosen?1-time/.32:seal?(time-.21)/.28:wasBud?(time-.25)/.53:0
+    const ray=pulse?1-(time-pulse.at)/pulse.duration:seal?(time-.26)/.22:0
     c.globalAlpha=fade
     if(seal&&opened<1)strand(was,px,py,u,v,z,1,was.tone,false,0)
     if(opened){
       c.globalAlpha=fade*opened
-      strand(b,px,py,u,v,z,f,b.tone,!ghost,ray)
+      strand(b,px,py,u,v,z,f,b.tone,!ghost&&kind!=='wilt'&&kind!=='old'&&kind!=='lock',ray)
     }
     if(u<-72||u>712||v<12||v>314||kind==='joint'&&!b.label)return
     const scale=ghost?fade:was?1:smooth((f-.72)/.28)
@@ -32332,7 +32396,7 @@ const canopy211=(()=>{
     else if(r>4&&q)sigil211.gem(u,v,tone,nodeKey(q),r/10,q,k)
     else dot(u,v,1,tone)
     if(z<.51||muted&&!on)continue
-    const label=kind==='bud'?name(k)+' '+n+'级':kind==='rank'?n+'级':title(q)
+    const label=kind==='bud'||kind==='rank'&&keep>.5?name(k)+' '+n+'级':kind==='rank'?n+'级':title(q)
     const size=min(12,(old?9:11)*z,(main?111:min(96,radius(q)*2-4))*z/max(1,label.length))
     txt(label,u,v+r+10*min(z,1.4),size,on?G:kind==='bud'?G:main?W:old?'#deb68a':tone)
   }
