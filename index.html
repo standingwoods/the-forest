@@ -1123,6 +1123,7 @@ function continueRun(){
  nav();tip=null;sprites.clear();greenReset();gearReset()
  let oldList=everyRoot(),prior=oldList[s.selected],pending=s.growing?oldList[s.growing.i]:null
  syncGrowth()
+ if(has('dual'))queueDualWeapon()
  if(s.phase==='day'&&run.queue.length){s.phase='roots';r.night--;r.revisitDay=true}
  layout(null);s.selected=atlas.indexOf(prior)
  if(s.growing)s.growing.i=atlas.indexOf(pending)
@@ -3188,7 +3189,7 @@ function awakeningArt(){
 }
 // Manual reports stay in this browser until the player downloads a file.
 // Public build only. Consent applies to new playthroughs, never to older saves.
-const gameVersion='20.11'
+const gameVersion='20.12'
 const statsHome='https://standingwoods.github.io',statsURL='https://standingwoods-forest-intake.min377561748.chatgpt.site/v1/run'
 const statsKey='theForest.share.v1',outboxKey='theForest.pending.v1'
 const liveStats=location.origin===statsHome&&location.pathname.startsWith('/the-forest/')&&!!window.crypto?.randomUUID
@@ -4380,7 +4381,7 @@ forgeGroup(6,'gun6','laserShield 4 能量回收 激光溢伤的20%为巨树加�
 forgeGroup(7,'sapTrail','sapWall 4 树脂壁垒 液洼凝固成可被攻击的树脂块，阻挡敌人5秒，最多同时存在4块。')
 forgeGroup(0,'gun0',`
 rotor 1 旋转枪管 连射12轮达到最高转速，射速逐步提高60%。
-store 1 增强弹药库 全部炮台射速提高10%，三种弹药择一装备。
+store 1 增强弹药库 全部炮台射速提高10%，任选一种弹药。
 rainGun 9 下雨了！ 每30秒全体机枪射速变为三倍，持续6秒。过热效果照常触发，射击不停。`)
 forgeDefs.rainGun.lv=6
 forgeGroup(0,'rotor',`
@@ -4547,7 +4548,7 @@ function techFork(o){
  if(k==='start')return [gunLevel(0,1),tn('unlock','拓展机械武器','抽取三种武器，自选一座免费炮台，三个武器分支均保留'),rampart.rank(1)]
  if(o.track41==='fort')return rampart.fork(o)
  if(k==='unlock')return o.offered.map(weaponPick)
- if(k==='store')return shuffle(ammoIDs.filter(j=>!m.ammo.includes(j)&&!seen.has('A'+j))).slice(0,3).map(ammoPick)
+ if(k==='store')return shuffle(ammoIDs.filter(j=>!m.ammo.includes(j)&&!seen.has('A'+j))).map(ammoPick)
  const key=track41(o),i=+key[3],n=m.levels[i],rank=rank41(o)
  if(!key.startsWith('gun'))return []
  const out=[],room=rank&&n<7?2:3
@@ -18615,7 +18616,7 @@ if(key==='up'){
 else ids.push('element','flight',...shuffle(flight.filter(k=>free(k))))
 }else if(id==='dual')ids=shuffle(w)
 else if(id.startsWith('equip'))ids=shuffle(specs[+id.at(-1)].slice(0,3))
-else if(id==='element')ids=shuffle(arrowIds)
+else if(id==='element'){ids=arrowIds.slice();n=ids.length}
 else if(id==='form')ids=shuffle(formIds.filter(x=>!['form4','form3'].includes(x)&&eligible(x)))
 else if(id==='flight')ids=shuffle(flight)
 else if(dedicated[id])ids=dedicated[id]
@@ -19023,6 +19024,7 @@ afterGrowth(o,freePick);seeds.grant(o)
 selected=null;growing={o,t:0}}
 function nextRoot(){
 growing=null
+ if(mode==='roots'&&!travel&&run.queue[0]?.from==='dual')autoSave()
 if(run.queue.length){if(mode==='plant')go('roots');return}
 if(run.place){greenReset();if(mode!=='plant')go('plant');return}
 if(points>0){if(mode==='plant')go('roots');return}
@@ -19263,7 +19265,7 @@ if(watering?.id===e.pointerId)watering=null
 held=false;touchMap.delete(e.pointerId)
 if(!dragMap)return
 if(!dragMap.moved&&e.type==='pointerup'&&mode==='roots'){
-pointer(e);let q=atlas.filter(o=>o.draw&&!canopy211.mask()&&(hypot(mx-o.sx,my-o.sy)<max(7,16*view.z)||view.z>.54&&abs(mx-o.sx)<67*view.z&&my>o.sy&&my-o.sy<36*view.z)).sort((a,b)=>hypot(a.sx-mx,a.sy-my)-hypot(b.sx-mx,b.sy-my))[0]
+pointer(e);let q=atlas.filter(o=>o.draw&&!canopy211.mask()&&(hypot(mx-o.sx,my-o.sy)<max(7,16*view.z)||view.z>.54&&abs(mx-o.sx)<canopy211.radius(o)*view.z&&my>o.sy&&my-o.sy<36*view.z)).sort((a,b)=>hypot(a.sx-mx,a.sy-my)-hypot(b.sx-mx,b.sy-my))[0]
 selected=q||null
 if(q&&view.z<.55)panTo(320-1.05*q.x,155-1.05*q.y,1.05)}
 if(!touchMap.size)dragMap=null}
@@ -22265,7 +22267,7 @@ function rankFork41(o,children){
  if(key==='leaf'||key==='wood'){
   for(let parent of first41[key].slice(0,n))for(let k of greenForks[parent]||[])add(greenNode(k))
  }
- let list=pool.sort((a,b)=>Number(seven.numeric.has(nodeKey(a)))-Number(seven.numeric.has(nodeKey(b)))).slice(0,next?2:3)
+ let list=pool.sort((a,b)=>Number(seven.numeric.has(nodeKey(a)))-Number(seven.numeric.has(nodeKey(b)))).slice(0,key==='arch'?4:next?2:3)
  list.forEach(q=>rated41(q,key))
  if(next&&!existing.has(nodeKey(next)))list.splice(1,0,next)
  return list
@@ -22538,7 +22540,7 @@ phoenix 9 涅槃之森 每十次幼树人阵亡，一道翠色光柱唤回仍在
 
 book.split.desc='所有近战树人分成两名幼树人，各保留30%生命和55%伤害，共用武器技能。'
 book.equip2.desc='生命翻倍，高仇恨，举盾拦截敌人。'
-book.dual.desc='近战树人6级解锁。所有近战树人同时装备已选武器，各自按攻速出招。'
+book.dual.desc='立即为近战树人免费选择一把武器。两把武器各自攻击。'
 book.equip1.desc='向地面挥下战锤，造成范围伤害。'
 const linkedKids={bomb:['splinter','powder','cocoon'],launcher:['launchHigh','launchBurst','launchWard']}
 for(let id of Object.values(linkedKids).flat())links[id]=6
@@ -22580,7 +22582,7 @@ function fork(o,repair=false){
  let level=RPG.up,rank=rank41(o),next=rank&&rank.n<7?'up'+(rank.n+1):null
  let used=new Set(everyRoot().map(nodeKey)),out=[],schools=RPG.weapons.slice()
  if(has('split'))schools.push(6)
- let slots=(id==='up1'?5:3)-(repair?o.kids.filter(q=>!q.bond).length:0)
+ let slots=(id==='up1'?2+arms.length:3)-(repair?o.kids.filter(q=>!q.bond).length:0)
  function add(k,reserved=false){
   if(out.length>=slots||!k||used.has(k)||learnedM(k)||!reserved&&minLevel(k)>level||k==='equip4'||k.startsWith('equip')&&!eligible(k))return
   used.add(k);out.push(node(k,branchOf(k)))
@@ -23933,7 +23935,7 @@ function stageKeys(b){
  if(b.type==='gun'||b.type==='green')return unlockedPrizes(b.type)
  if(b.type==='pet')return unlockedSummons().map(([k])=>k)
  if(b.type==='extra')return extras.filter(k=>!nodeFor(k))
- if(b.type==='equip'||b.type==='replaceAxe')return martial.arms.map(i=>'equip'+i).filter(k=>!has(k))
+ if(b.type==='equip'||b.type==='replaceAxe')return martial.arms.map(i=>'equip'+i).filter(k=>!has(k)&&!RPG.weapons.includes(+k.at(-1)))
  if(b.type==='ammo')return ammoIDs.map(i=>'A'+i).filter(k=>!run.tech.ammo.includes(+k[1]))
  return nodeFor(b.from).kids.filter(q=>!q.bond&&!rank41(q)&&!q.mastery&&eligibleTip(q)).slice(0,3).map(nodeKey)
 }
@@ -23941,7 +23943,7 @@ function choosePrize(key){
  if(run.queue[0]?.type==='bud')return sprigs.evolve(key)
  if(run.queue[0]?.type==='reinforce')return fusion.recruit(key)
  let r=run,b=r.queue[0]
- if(!b||b.type==='boost'&&!stageKeys(b).includes(key))return
+ if(!b||(b.type==='boost'||b.type==='equip'||b.type==='replaceAxe')&&!stageKeys(b).includes(key))return
  if(b.type==='gift'){
   const root=nodeFor('unlock')
   if(!root||root.gift!=null||!root.offered.includes(key))return
@@ -23974,12 +23976,14 @@ function choosePrize(key){
  q=b.type==='ammo'?ammoPick(+key[1]):b.type==='equip'?uniqueNode(key):greenNode(key)
  q.parent=parent;parent.kids.push(q)
  }
- if(!swapping&&b.type==='equip')r.awards.extraSlot=true
+ const fighterReward=!swapping&&b.type==='equip'&&b.from!=='dual'
+ if(fighterReward)r.awards.extraSlot=true
  if(b.type==='ammo'){r.tech.got.add('dualAmmo');q.freeAmmo=true}
  q.wilt=false;q.prize=true
- if(!swapping&&b.type==='equip'||b.type==='extra')r.queue.unshift({type:'boost',from:key})
+ if(fighterReward||b.type==='extra')r.queue.unshift({type:'boost',from:key})
  choose(q,true)
  if(r.queue[0]?.type==='boost'&&!stageKeys(r.queue[0]).length){r.queue.shift();points++}
+ if(b.from==='dual'&&q.used&&mode==='roots'&&!travel)autoSave()
  if(swapping&&b.paid){q.freePick=false;r.counts[0]++;updateStudy41(q,false);if(awakenLevels.includes(r.counts[0])&&!r.awards['0_'+r.counts[0]])promote(0,r.counts[0])}
 }
 function prizePanel(){
@@ -24004,6 +24008,7 @@ function prizePanel(){
  if(b.type==='pet'){summonPrizePanel();return}
  if(b.type==='gun'||b.type==='green'){weaponPrizePanel(b);return}
  let show=b.type==='show',keys=show?[]:stageKeys(b)
+ if(b.from==='dual'&&keys.length)return dualWeaponPanel(keys)
  tile(123,58,394,242,'#132e32fc','#c69e54')
  txt(show?clan[b.t]+'  ·  '+b.n+' 级':'流派觉醒  ·  免费生长',320,83,12,G)
  if(show){
@@ -24032,6 +24037,7 @@ function afterGrowth(o,free){
  twenty.growth();let owner=growthOwner(o),level=++r.counts[owner]
  if(awakenLevels.includes(level))promote(owner,level)
  }
+ if(o.id==='dual')queueDualWeapon()
  linkPass()
  prepareFoundry()
 }
@@ -28496,8 +28502,10 @@ const seven=(()=>{
  book.flight.desc='开启追踪、弹射等弹道分支，箭速提高20%。'
  for(const k of 'a1_0 a4_0 a5_0 a5_1 a6_1 g4 bounce0 steelGun steelFist steelArmor leapPower leapSize roarSize roarTime rpmFast rpmMax a00 a000 a001 pierce4 pierce5 greenBend a110 a40 a41 laserHop sapFan'.split(' '))numeric.add(k)
  for(const k of 'a400 a410 a50 a500 a521 w50 w500 rpm TGcrush TGbrace'.split(' '))numeric.add(k)
- for(const k of ['w51','w50'])numeric.delete(k)
-  for(const k of numeric)if(forgeDefs[k])forgeDefs[k].lv=7
+ // Arrow effects and ammo-specific techniques keep their authored
+ // prerequisites. Generic damage, speed and reach still wait for mastery.
+ for(const k of [...numeric])if(/^a[0-7]_/.test(k)||['w51','w50','a00','a000','a001','a10','a40','a41','a50','a52','greenBend'].includes(k))numeric.delete(k)
+ for(const k of numeric)if(forgeDefs[k])forgeDefs[k].lv=7
  const own=q=>q.track41||track41(q)
  function register(id,key,j){
   if(key==='fort'){greenBook[id]={label:j?'城墙 · 反击伤害 +5%':'城墙 · 生命 +8%',desc:j?'提升城墙的反击火力。':'提高城墙的生命加成。'};return}
@@ -28546,7 +28554,7 @@ const seven=(()=>{
     return false
    })
    if(p.deferred)for(const [id,o] of Object.entries(p.deferred)){
-    if(depth41(own(o))<7)continue
+    if(numeric.has(id)&&depth41(own(o))<7)continue
     if(!nodeFor(id))p.kids.push({...o,parent:p})
     delete p.deferred[id]
    }
@@ -31777,6 +31785,33 @@ return {spikes,rise,leafRound,shell,legendHint,treeSkill,requirement,links,rankC
 
 // The authored prerequisite graph stays intact. A separate, compact projection draws the living tips.
 function choose(q,free=false){return canopy211.pickRoot(q,free)}
+function queueDualWeapon(){
+ // Also honour an unfilled slot in an older save, without replaying a reward.
+ const r=run,b={type:'equip',from:'dual'}
+ if(!has('up1')||!RPG.weapons.length||RPG.weapons.length>=2+Number(!!r.awards.extraSlot))return
+ if(r.queue.some(q=>q.from==='dual'||q.type==='replaceAxe')||!stageKeys(b).length)return
+ r.queue.unshift(b)
+}
+function dualWeaponPanel(keys){
+ const w=218,h=85,cols=2,rows=Math.ceil(keys.length/cols),y=round((360-rows*93-73)/2)
+ tile(86,y,468,rows*93+73,'#10272afc','#cda65d')
+ txt('双武器编制',320,y+20,15,G)
+ txt('为近战树人再选一把武器，不消耗成长次数。',320,y+42,10,'#c8e4ce')
+ keys.forEach((key,j)=>{
+   const i=+key.at(-1),x=99+224*(j%cols),top=y+59+93*floor(j/cols)
+   const hot=hit(x,top,w,h,()=>choosePrize(key))
+   tile(x,top,w,h,hot?'#345144':'#19373a',hot?G:'#67867b')
+   c.save()
+   c.beginPath();c.rect(x+2,top+2,94,h-4);c.clip()
+   c.translate(x+35,top+68);c.scale(.94,.94)
+   drawBuddy({role:0,i:j,x:0,y:0,lv:RPG.up,w:i,weapons:[i],small:false,dead:0,anim:hot?.13+.13*sin(T*6):0},true)
+   c.restore()
+   const lines=book[key].desc.replace(/。$/,'').split('，')
+   const ty=top+22-(lines.length-2)*5
+   txt(weapons[i],x+98,ty,13,hot?G:tones[i],D,'left')
+   lines.forEach((msg,n)=>txt(msg,x+98,ty+22+15*n,min(10,114/msg.length),W,D,'left'))
+ })
+}
 const canopy211=(()=>{
  const thresholds=[0,0,1,2,4,6,8,11,14],order=Object.keys(tracks41)
  const state=()=>run.season
@@ -31799,10 +31834,47 @@ const canopy211=(()=>{
  let depth=0,focusKey='',pins=new Map(),paths=[],render=[],popup='',spark=null
  function add(p,o){if(!p||!o)return;const old=nodeFor(nodeKey(o));if(old)return old;p.kids.push(o);o.parent=p;return o}
  function track(q){return key(q)||key(q?.parent)}
+ const splitTrack=k=>['up','arch','gun0'].includes(k)
+ const typePick=q=>/^(equip[01235]|attr\d|A\d)$/.test(nodeKey(q))
+ // Use the authored parent chain even when a perk was rolled by a rank node.
+ function family(q,k=track(q)){
+   const id=nodeKey(q)
+   if(k==='up'){
+     if(typePick(q))return 'equip'
+     const i=martial.branchOf(id)
+     if(martial.arms.includes(i))return 'equip'+i
+   }else if(k==='arch'){
+     if(id==='element'||typePick(q))return 'arrows'
+     if(/^a\d_/.test(id))return 'attr'+id[1]
+   }else if(k==='gun0'){
+     if(id==='store'||typePick(q))return 'ammo'
+     for(let p=forgeDefs[id]?.parent;p;p=forgeDefs[p]?.parent)if(/^A\d$/.test(p))return p
+   }
+   return ''
+ }
+ function restoreTypes(k){
+   // Older checkpoints contain only the subset that the old three-slot roll created.
+   if(k==='up'&&!RPG.weapons.length){
+     for(const i of martial.arms){
+       const id='equip'+i
+       if(!nodeFor(id)&&eligible(id))add(nodeFor('up1'),{...uniqueNode(id),martial:true,school:i,minLv:1,grade41:0,track41:k})
+     }
+   }
+   if(k==='arch'&&RPG.attr<0){
+     if(!nodeFor('element'))add(active(k),rated41(uniqueNode('element'),k))
+     if(has('element'))for(const id of arrowIds)if(!nodeFor(id))add(nodeFor('element'),rated41(uniqueNode(id),k))
+   }
+   if(k==='gun0'&&nodeFor('store')?.used){
+     const ammo=run.tech.ammo
+     if(!ammo.length||ammo.length===1&&nodeFor('A'+ammo[0])?.freeAmmo)
+       for(const i of ammoIDs)if(!ammo.includes(i)&&!nodeFor('A'+i))add(nodeFor('store'),ammoPick(i))
+   }
+ }
  function fill(){
   for(const k of keys()){
    const p=active(k),n=depth41(k)
    if(!p)continue
+   if(splitTrack(k))restoreTypes(k)
    if(k.startsWith('gun')){
     for(const [id,v] of Object.entries(forgeDefs)){
      if(v.i!==+k[3]||v.lv>n||seven.numeric.has(id)||guns[k]&&!guns[k].split(' ').includes(id))continue
@@ -31830,6 +31902,7 @@ const canopy211=(()=>{
  function valid(q){
    const id=nodeKey(q),k=track(q),t=rank41(q)
    if(!eligibleTip(q)||t?.n>1||links41[id])return false
+   if(q.id?.startsWith('equip')&&run.queue.some(b=>b.from==='dual'))return false
    if(t||!k)return true
    if(guns[k]&&!guns[k].split(' ').includes(id)&&!q.mastery)return false
    if(seven.numeric.has(id)||/^b\d|^training/.test(id))return false
@@ -31848,16 +31921,22 @@ const canopy211=(()=>{
     if(!k||t||['giant','bow','unlock'].includes(id))continue
     q.asleep=true
     if(!valid(q))continue
-    if(!buckets.has(k))buckets.set(k,[])
-    buckets.get(k).push(q)
+    const lane=family(q,k)||k
+    if(!buckets.has(lane))buckets.set(lane,[])
+    buckets.get(lane).push(q)
    }
-   for(const [k,a] of buckets){
+   for(const [lane,a] of buckets){
+    if(['equip','arrows','ammo'].includes(lane)){
+      for(const q of a)q.asleep=false
+      continue
+    }
+    const k=track(a[0])
     const n=level(k),elevate=twenty.has('quality211')||s.foxRoll===k||garden211.shroom(6)&&random()<.45
     const rank=q=>{
      const id=nodeKey(q),g=q.grade41||0
      if(q.mastery||q.bud)return 90
      if(id==='TGgrow'&&!titans.state()?.kind||id==='dual'||/^TG(eat|hex|fir)\d$/.test(id))return 75
-     if(q.parent?.tech==='store'||id==='element'||id==='flight'||id==='shine20'||id==='cluster20'||id==='store')return 62
+     if(id==='flight'||id==='shine20'||id==='cluster20')return 62
      if(k==='gun5'&&n<=1&&['w51','head211','w50'].includes(id))return 64
      if(n===1&&k==='up'&&id==='split')return 77
      if(q.roll211==null||force===k)q.roll211=random()
@@ -31867,7 +31946,6 @@ const canopy211=(()=>{
     if(elevate&&options.some(q=>q.grade41>0)){
       const i=options.findIndex(q=>q.grade41>0);options.unshift(...options.splice(i,1))
     }
-    if(k==='up'&&RPG.weapons.length===0&&!options.some(q=>q.id?.startsWith('equip'))&&nodeFor('up1'))for(let i of [0,1,2,3,5])if(!nodeFor('equip'+i))add(nodeFor('up1'),uniqueNode('equip'+i))
     for(const q of options.slice(0,slots(k)))q.asleep=false
    }
  }
@@ -31908,7 +31986,7 @@ const canopy211=(()=>{
  function pickRoot(q,free=false){
    if(!q||q.used||growing||!free&&!visible(q))return
    const s=state(),k=track(q),prev=level(k),isTip=!rank41(q)&&k&&!q.bond
-   const sib=!free&&isTip&&s.doubleTips?available(k).filter(p=>p!==q&&!p.asleep&&!p.bud&&!p.mastery):[]
+   const sib=!free&&isTip&&s.doubleTips?available(k).filter(p=>p!==q&&!typePick(p)&&!p.asleep&&!p.bud&&!p.mastery):[]
    growOne(q,free)
    if(!q.used)return
    focusKey=k;popup=''
@@ -31919,7 +31997,7 @@ const canopy211=(()=>{
    refresh()
    if(!free&&k){
     if(!prev&&level(k)&&twenty.has('gift211')){
-      const a=available(k).filter(v=>!v.grade41);if(a.length)give(pick(a),true)
+      const a=available(k).filter(v=>!v.grade41&&!typePick(v));if(a.length)give(pick(a),true)
     }
     if(prev&&level(k)>prev&&s.pair?.includes(k)){
      const other=s.pair.find(v=>v!==k);(s.shared??={})[other]=(s.shared?.[other]||0)+1
@@ -31943,6 +32021,16 @@ const canopy211=(()=>{
   let q=active(focusKey)||keys().map(active).sort((a,b)=>b.pickOrder-a.pickOrder)[0]
   if(q){view={x:258-q.x,y:111-q.y,z:1};mapMove=null}
  }
+ const widths=new WeakMap(),radius=q=>widths.get(q)||59
+ function gearLabel(lane){
+   if(lane==='equip')return ['近战武器',G]
+   if(lane==='ammo')return ['加特林弹药',G]
+   if(lane==='arrows')return ['元素箭矢','#9cf4c4']
+   const i=+lane.at(-1)
+   if(lane.startsWith('equip'))return [weapons[i],tones[i]]
+   if(lane.startsWith('attr'))return [arrows[i]+'箭',arrowColors[i]]
+   return [ammoNames[i],ammoPaint[i]]
+ }
  function layout(o){
   const prev=owner===run?paths:[],moving=!!o&&growing?.o===o&&prev.length
   if(owner!==run){popup='';owner=run}
@@ -31958,9 +32046,82 @@ const canopy211=(()=>{
    if(q){q.x=x;q.y=y;render.push(q);if(kind==='bud')pins.set(k,q)}
    return b
   }
+  const span=q=>q.used?(splitTrack(key(q))?520:410):144
+  function sideRoots(b,tips,current){
+    const {k,n,x,y}=b,groups=new Map(),common=[],archives=[[],[]]
+    for(const q of tips){
+      const lane=family(q,k)
+      q.tier211=n
+      if(q.used||q.wilt){archives[Number(!!lane)].push(q);continue}
+      if(!lane){common.push(q);continue}
+      if(!groups.has(lane))groups.set(lane,[])
+      groups.get(lane).push(q)
+    }
+    for(const [j,list] of archives.entries()){
+      list.sort((a,b)=>(a.pickOrder||Infinity)-(b.pickOrder||Infinity))
+      list.forEach((q,i)=>{
+        const dx=(j?1:-1)*(68+75*(i%3)),dy=(current?-1:1)*(45+floor(i/3)*49+7*(i%2))
+        widths.set(q,35)
+        row(q,b,x+dx,y+dy,q.used?'old':'wilt',k,n,i)
+      })
+    }
+    if(!current)return 105+max(...archives.map(a=>Math.ceil(a.length/3)))*49
+    const place=(q,p,dx,dy,slot,w)=>{
+      q.fork211=slot;widths.set(q,w)
+      return row(q,p,x+dx,y+dy,'choice',k,n,slot)
+    }
+    // One common fan on the left. Keep its sockets when the player adds a weapon.
+    const left=[[-105,44],[-196,78],[-92,119],[-193,140]]
+    const open=new Set([0,1,2,3]),sockets=[]
+    common.sort((a,b)=>Number(open.has(b.fork211))-Number(open.has(a.fork211)))
+    for(const q of common){
+      let i=open.has(q.fork211)?q.fork211:open.values().next().value
+      open.delete(i);sockets[i]=q
+    }
+    for(const [i,q] of sockets.entries()){
+      if(!q)continue
+      let base=b
+      if(i===3&&sockets[1]){
+        base=row(null,b,x-146,y+48,'joint',k,n,18)
+        base.id=k+'#'+n+'-common'
+      }
+      place(q,base,...left[i],i,45)
+    }
+    const lanes=[...groups.keys()],hands=k==='up'?RPG.weapons:run.tech.ammo
+    if(k!=='arch')lanes.sort((a,b)=>hands.indexOf(+a.at(-1))-hands.indexOf(+b.at(-1)))
+    const cols=lanes.length
+    let branch=b
+    for(const [j,lane] of lanes.entries()){
+      const items=groups.get(lane),[label,tone]=gearLabel(lane)
+      const cx=cols===1?132:cols===2?82+108*j:64+75*j
+      const head=row(null,branch,x+cx,y-10-(j%2)*9,'joint',k,n,10+j)
+      head.id=k+'#'+n+'-'+lane;head.label=label;head.tone=tone
+      head.delay=.075*j
+      branch=head
+      const menu=['arrows','ammo','equip'].includes(lane)
+      if(menu)items.sort((a,b)=>nodeKey(a).localeCompare(nodeKey(b)))
+      const spread=cols===1&&items.length>1
+      let stem=head
+      items.forEach((q,i)=>{
+        const r=spread?floor(i/2):i,side=i%2?1:-1
+        const gap=items.length>(spread?6:3)?43:55
+        const dy=gap===43?21:30
+        if(r&&(!spread||!(i%2))){
+          const stemX=spread?cx:cx-(cols===3?26:36)
+          stem=row(null,stem,x+stemX+(r%2?3:-3),y+dy+r*gap-18,'joint',k,n,14+r)
+          stem.id=head.id+'-'+r
+          stem.delay=head.delay+.08+(r-1)*.05
+        }
+        const dx=spread?side*(r%2?59:50):r%2?4:-3
+        const tip=place(q,stem,cx+dx,dy+r*gap+(spread?4*(i%2):3*(j%2)),i+4,cols===3?35:46)
+        tip.delay=head.delay+.08+r*.05
+      })
+    }
+    return 165
+  }
   const groups=run.nodes.map(home=>{
    const top=a.filter(q=>q!==home&&q.t===home.t&&!q.bond&&(rank41(q)?.n===1||['giant','bow','unlock'].includes(nodeKey(q))&&!q.used))
-   return {home,top,w:max(157,top.reduce((v,q)=>v+(q.used?410:144),0))}
+   return {home,top,w:max(157,top.reduce((v,q)=>v+span(q),0))}
   })
   let x=-groups.reduce((v,g)=>v+g.w,0)/2
   for(const g of groups){
@@ -31968,22 +32129,27 @@ const canopy211=(()=>{
    row(home,head,x+w/2,74,'home','')
    let u=x;x+=w
    for(const q of top){
-    const k=key(q),width=q.used?410:144,cx=u+width/2;u+=width
+    const k=key(q),width=span(q),cx=u+width/2;u+=width
     if(!q.used){row(q,home,cx,161,q.wilt?'wilt':'unlock',k);continue}
     const rank=level(k),ranks=[],branches=new Map()
     for(const v of a)if(v.used&&rank41(v)?.key===k)ranks[rank41(v).n]=v
     for(const v of a){
       if(track(v)!==k||v.bond||rank41(v)||['giant','bow','unlock'].includes(nodeKey(v)))continue
       if(!v.used&&!v.wilt&&!visible(v))continue
-      const n=v.used?min(rank,v.tier211||max(1,ranks.filter(b=>b?.pickOrder<v.pickOrder).length)):rank
+      const n=v.used||v.wilt&&splitTrack(k)?min(rank,v.tier211||max(1,ranks.filter(b=>b?.pickOrder<v.pickOrder).length)):rank
       if(!branches.has(n))branches.set(n,[])
       branches.get(n).push(v)
     }
     let p=home,y=154
     for(let n=1;n<=rank;n++){
       const current=n===rank,anchor=current?active(k)||q:ranks[n]===active(k)?null:ranks[n]
-      const b=row(anchor,p,cx,y,current?'bud':'rank',k,n)
       const tips=branches.get(n)||[],filled=new Set()
+      if(current&&splitTrack(k)){
+        const archive=tips.filter(v=>v.used||v.wilt)
+        y+=49*Math.ceil(max(archive.filter(v=>family(v,k)).length,archive.filter(v=>!family(v,k)).length)/3)
+      }
+      const b=row(anchor,p,cx,y,current?'bud':'rank',k,n)
+      if(splitTrack(k)){y+=sideRoots(b,tips,current);p=b;continue}
       const placed=v=>v.tier211===n&&Number.isInteger(v.fork211)
       tips.sort((a,b)=>Number(b.used)-Number(a.used)||Number(placed(b))-Number(placed(a))||Number(a.wilt)-Number(b.wilt))
       let wing=b
@@ -32091,8 +32257,11 @@ const canopy211=(()=>{
   function paint(b,ghost=false){
     const {q,k,kind}=b,was=!ghost&&anim?.changes.get(b)
     const rank=kind==='rank'||kind==='bud',choice=b.slot>=0,seal=was?.kind==='lock'&&rank,wasBud=was?.kind==='bud'&&kind==='rank'
-    const at=choice?(anim?.ranked?.49:.28)+.042*(b.slot%4):kind==='lock'?.40:.09
-    let f=ghost?1:was?1:smooth((time-at)/(choice?.35:.49)),fade=ghost?1-smooth(time/.36):1
+    // Stagger the crown of each equipment branch, its stem and the short tips.
+    const timed=b.delay!=null,rate=anim?.ranked?1:1.5
+    const at=choice?(anim?.ranked?.49:.28)+(timed?rate*b.delay:.042*(b.slot%4)):kind==='lock'?.40:.09
+    const duration=timed?rate*(kind==='joint'?(b.label?.09:.06):.16):choice?.35:.49
+    let f=ghost?1:was?1:smooth((time-at)/duration),fade=ghost?1-smooth(time/.36):1
     if(!ghost&&q)q.draw=false
     if(!f||!fade)return
     const blend=(a,t)=>was&&a!==t?t+(a-t)*h:t
@@ -32108,13 +32277,13 @@ const canopy211=(()=>{
       c.globalAlpha=fade*opened
       strand(b,px,py,u,v,z,f,b.tone,!ghost,ray)
     }
-    if(u<-72||u>712||v<12||v>314||kind==='joint')return
+    if(u<-72||u>712||v<12||v>314||kind==='joint'&&!b.label)return
     const scale=ghost?fade:was?1:smooth((f-.72)/.28)
     if(!scale)return
     if(q&&!ghost){
       q.draw=f>=.99&&v<305
       let d=hypot(mx-u,my-v)
-      if(q.draw&&!growing&&!dragMap?.moved&&my>34&&my<305&&(d<max(8,17*z)||z>.54&&abs(mx-u)<59*z&&my>=v&&my<v+33*z)&&d<nearest){tip=q;nearest=d}
+      if(q.draw&&!growing&&!dragMap?.moved&&my>34&&my<305&&(d<max(8,17*z)||z>.54&&abs(mx-u)<radius(q)*z&&my>=v&&my<v+33*z)&&d<nearest){tip=q;nearest=d}
     }
     if(seal&&opened<1)stamps.push([was,u,v,1-opened,1])
     if(opened)stamps.push([b,u,v,scale*opened,wasBud?1-smooth(time/.52):kind==='old'&&was?.kind==='choice'?1-smooth(time/.52):0])
@@ -32125,6 +32294,14 @@ const canopy211=(()=>{
   for(const [b,u,v,s,keep] of stamps){
     const {q,k,kind,n}=b,muted=kind==='wilt',main=['home','unlock','bud','rank'].includes(kind),old=kind==='old',on=q&&(q===selected||q===tip)
     c.globalAlpha=s
+    if(b.label){
+      if(z>.5){
+        const scale=min(z,1.3),w=(6+b.label.length*5)*scale
+        tile(u-w,v-9*scale,2*w,18*scale,'#281e22',b.tone)
+        txt(b.label,u,v,10*scale,b.tone)
+      }
+      continue
+    }
     if(kind==='lock'){
       const r=max(3,round(12*min(z,1.4)*s)),a=round(u),d=round(v)
       oval(a,d,r+2,r+2,D);oval(a,d,r,r,'#b4905e');oval(a,d,r-1,r-1,'#342531')
@@ -32156,7 +32333,7 @@ const canopy211=(()=>{
     else dot(u,v,1,tone)
     if(z<.51||muted&&!on)continue
     const label=kind==='bud'?name(k)+' '+n+'级':kind==='rank'?n+'级':title(q)
-    const size=min(12,(old?9:11)*z,(main?111:96)*z/max(1,label.length))
+    const size=min(12,(old?9:11)*z,(main?111:min(96,radius(q)*2-4))*z/max(1,label.length))
     txt(label,u,v+r+10*min(z,1.4),size,on?G:kind==='bud'?G:main?W:old?'#deb68a':tone)
   }
   c.restore()
@@ -32187,7 +32364,7 @@ const canopy211=(()=>{
    const n=level(k)+1
    return n>limit(k)?'已满级，可继续强化属性。':'再选'+max(1,thresholds[n]-study(k))+'项强化，升至'+n+'级。'
  }
- return {growthHint,pickRoot,give,add,advance,refresh,level,keys,key,name,study,limit,info,active,available,slots,valid,fill,layout,focus,resume,draw,panel,deal,mask:()=>!!popup&&over(12,63,493,228)}
+ return {growthHint,pickRoot,give,add,advance,refresh,level,keys,key,name,study,limit,info,active,available,slots,valid,fill,layout,focus,resume,draw,panel,deal,family,typePick,radius,mask:()=>!!popup&&over(12,63,493,228)}
 })()
 
 
@@ -32453,7 +32630,7 @@ const perk211=(()=>{
    return [i,awakenLevels.find(n=>!run.awards[i+'_'+n])]
  }
  const primary=()=>root.keys().sort((a,b)=>root.level(b)-root.level(a)||root.study(b)-root.study(a))[0]
- const perks=k=>root.available(k).filter(q=>!q.mastery&&!q.bud&&!q.bond)
+ const perks=k=>root.available(k).filter(q=>!q.mastery&&!q.bud&&!q.bond&&!root.typePick(q))
  const grafts=()=>Object.keys(links41).filter(id=>sym211.ready(id,true))
  const branch=()=>run.orchard?.flatMap((f,i)=>f?[i]:[])||[]
  function foreign(){
@@ -32905,7 +33082,7 @@ const events211=(()=>{
    if(e.mark211==='wolf'){orch211.gift();for(let v of en)if(v.mark211==='wolf')v.mark211=null}
    if(e.mark211==='hunt'&&end>=timer&&hunt.every(v=>v.hp<=0))slain=true
  }
- const epics=()=>canopy211.keys().flatMap(k=>canopy211.available(k).filter(q=>q.grade41===2&&!q.bond))
+ const epics=()=>canopy211.keys().flatMap(k=>canopy211.available(k).filter(q=>q.grade41===2&&!q.bond&&!canopy211.typePick(q)))
  function reward(won){
    const a=active(),s=run.season
    if(!won||!a||a.paid)return
@@ -33183,12 +33360,74 @@ const sigil211=(()=>{
    }
  }
 
+ // Equipment silhouettes share the 15-pixel socket. Keep the rim for rarity.
+ function equipment(id){
+   const i=+id.at(-1)
+   if(id.startsWith('equip')){
+     const steel='#6992bd',wood='#c58046',edge=tones[i]
+     if(i===2){
+       for(let j=-6;j<=6;j++){
+         const w=min(5,6-j),hi=abs(j+1)<2
+         box(-w,j,w*2+1,1,gold)
+         if(w>0){box(1-w,j,2*w-1,1,'#33437b');box(1-w,j,w,1,hi?'#7495ca':'#547cb4')}
+       }
+       path([-4,-4,0,-5,4,-4],ivory);line(0,-4,0,4,edge)
+       lit(0,-1,2,2,'#97532b',gold,W)
+     }else if(i===5){
+       const lash=[-4,3,-6,-1,-4,-5,2,-6,5,-3,5,0,2,2,-1,1,0,-2,2,-2]
+       path(lash,'#17543c',1);path(lash,edge);leaf(-3,-4,1,.5)
+       line(-4,2,1,6,wood,1);line(-4,1,1,5,gold);dot(5,-3,0,W)
+     }else{
+       line(-5,5,3,-3,'#743829',1);line(-6,5,3,-4,wood);dot(-5,5,1,gold)
+       if(i===1){
+         for(let j=-3;j<=3;j++){
+           const a=j+2,b=j-2,t=abs(j)===3?gold:j===0?edge:steel
+           line(a-2,b+2,a+2,b-2,t);dot(a+2,b-2,0,ivory);dot(a-2,b+2,0,'#3d5070')
+         }
+         line(-2,-5,5,2,'#a4c9e5');dot(2,-2,1,gold);dot(2,-2,0,W)
+       }else if(i===3){
+         path([-1,-2,6,-6,2,1,0,0,-1,-2],edge);line(0,-1,5,-5,W)
+         path([-1,0,-4,-1,-6,1,-3,1,-3,3],'#ff5731');dot(-1,1,1,gold)
+       }else{
+         for(let j=-1;j<=1;j++)line(-2+j,2,5+j,-5,[ivory,edge,steel][1+j])
+         dot(6,-6,0,W);line(-5,0,0,5,'#ad5a34',1);line(-5,-1,1,5,gold);dot(-2,2,0,W)
+       }
+     }
+   }else if(id.startsWith('attr')){
+     const tint=arrowColors[i]
+     path([-6,3,-4,1,-4,4,-1,4,-3,6,-6,6],tint)
+     line(-5,5,3,-3,'#ba7942');line(-4,3,2,-3,ivory)
+     if(i===0){lit(2,-2,3,3,'#2a7732',tint,ivory);dot(-3,-3,1,tint);dot(5,3,0,tint)}
+     if(i===1){leaf(-1,-1,1,.95);path([-5,-2,0,0,3,3,5,2,5,0,3,-1,2,0],tint)}
+     if(i===2){for(let j=0;j<8;j++){let a=j*pi/4;line(2+cos(a)*3,-2+sin(a)*3,2+cos(a)*5,-2+sin(a)*5,gold)}lit(2,-2,3,3,'#dd4521',tint,ivory)}
+     if(i===3){for(let j=0;j<6;j++){let a=j*pi/3;line(2,-2,2+cos(a)*5,-2+sin(a)*5,tint)}lit(2,-2,2,2,'#2779bf',tint,W)}
+     if(i===4){lit(2,-1,3,3,'#b62418',tint,gold);path([-1,-2,0,-6,1,-4,3,-5,5,-7,5,-1],tint);path([0,0,2,-3,3,-1,3,0,4,-2],gold);dot(1,0,0,W)}
+     if(i===5){leaf(2,-2,-1,.7);leaf(2,-2,1,.8);lit(2,-1,3,3,'#952270',tint,'#ffd1f3');dot(-3,-2,1,tint)}
+     if(i===6){path([5,-7,-2,-1,2,-1,-1,4,6,-3,2,-3,5,-7],tint,1);path([5,-7,-2,-1,2,-1,-1,4,6,-3,2,-3,5,-7],ivory)}
+     if(i===7){path([-2,-4,6,-6,4,2,2,-2,-2,-4],tint);path([-3,-2,0,-1,2,3],gold);line(1,-2,5,-6,W)}
+   }else{
+     const tint=ammoPaint[i]
+     for(let j=-2;j<=2;j++){
+       const h=abs(j)
+       line(-5+j,5,2+j,-2,h===2?'#975533':h===1?'#cd8739':gold)
+       line(j,0,5+j-h,-5+h,tint)
+       dot(j,0,0,black)
+     }
+     line(-5,3,-2,0,ivory);line(0,-1,4,-5,W);line(-6,3,-2,7,gold)
+     if(i===0)path([-3,-5,0,-5,0,-2,-1,-4,-5,0],tint)
+     if(i===1){lit(3,-3,2,2,'#e44620',tint,gold);line(-3,-5,-2,-3,gold);line(4,2,6,3,gold)}
+     if(i===2){leaf(0,-1,-1,.66);leaf(1,1,1,-.28)}
+     if(i===4)path([-6,-1,-4,-5,0,-2,3,-7],ice)
+     if(i===5){line(-4,-1,-2,-6,tint,1);line(1,4,6,2,tint,1);dot(6,2,0,W);dot(-2,-6,0,W)}
+   }
+ }
  function gem(x,y,k,id,z,q,track){
    c.save();c.translate(round(x),round(y));c.scale(z,z)
    const name=q?title(q)||'':''
    const ridge=(p,t=k)=>{path(p,black,1);path(p,t)}
    const gleam=(x,y)=>{line(x-2,y,x+2,y,k);line(x,y-2,x,y+2,k);dot(x,y,0,ivory)}
-   if(track==='gun5'&&!id.startsWith('finish_'))rocketGlyph(id,k)
+   if(q&&canopy211.typePick(q))equipment(id)
+   else if(track==='gun5'&&!id.startsWith('finish_'))rocketGlyph(id,k)
    else if(/治疗|生息|再生|恢复|复活|汲取|生命|鲜血|滋养|维修|自愈|吸血/.test(name)){
      for(let j of [-1,1])lit(j*3,-2,3,3,'#8f3242','#e35262','#ffb790')
      for(let j=0;j<6;j++)box(j-5,j,11-2*j,1,j>2?'#ae4054':'#df4b59')
@@ -33234,6 +33473,8 @@ const sigil211=(()=>{
    }else if(track==='gun6'){
      for(let j of [-1,1]){ridge([-6,j*5,0,j*2,5,j*4],k);dot(5,j*4,0,ice)}
      line(-6,0,6,0,ice);lit(0,0,2,2,'#207492',teal,W)
+   }else if(q&&/^(equip[01235]|attr\d|A\d)$/.test(canopy211.family(q,track))){
+     equipment(canopy211.family(q,track))
    }else if(track==='gun0'||track==='arch'){
      for(let j of [-3,2]){ridge([j-2,5,j+2,-5],k);ridge([j-1,5,j+3,-5],gold);dot(j+2,-5,0,W);line(j-2,2,j+1,3,ivory)}
    }else if(track==='big'){
